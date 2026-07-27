@@ -265,6 +265,19 @@ def macros(b: dict) -> str:
         L.append(rf"\newcommand{{\nfSeed{m}}}{{{r[m]['seed_only']:.{d}f}}}")
         L.append(rf"\newcommand{{\nfCol{m}}}{{{r[m]['column']:.{d}f}}}")
         L.append(rf"\newcommand{{\nfSign{m}}}{{{r[m]['sign_kept']} of {r[m]['sign_total']}}}")
+    # The single most dispersed cell: the sharpest available statement of the
+    # argument, and one that moves whenever a seed lands, so it is generated too.
+    data = load(SEEDS_CSV)
+    worst = max(((max(v.values()) - min(v.values()), a, g, v)
+                 for (a, g, m), v in data.items() if m == "PSNR"),
+                key=lambda x: x[0])
+    spread, warch, wcol, wvals = worst
+    L += [
+        rf"\newcommand{{\nfWorstCell}}{{{warch.upper()}~$\times$~{wcol}}}",
+        rf"\newcommand{{\nfWorstSpread}}{{{spread:.2f}}}",
+        rf"\newcommand{{\nfWorstValues}}{{{', '.join(f'{wvals[k]:.2f}' for k in sorted(wvals))}}}",
+    ]
+
     sv = b["sensitivity_to_confounded_cell"]
     w = sv["within_cell"]["PSNR"]
     clean = w["clean_seed_values"]

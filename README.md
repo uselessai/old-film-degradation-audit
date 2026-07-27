@@ -60,9 +60,35 @@ no data from this repository.
 
 ## Status
 
-The multi-seed matrix is closed: 27 cells, frozen with checksums. The paired
-experiment (`E19`) is running at the time of writing; its certificates are here,
-its results are not yet. This README will say so until they are.
+Both campaigns are closed.
+
+**Multi-seed matrix (E18)** — 27 cells (9 architecture x generator combinations
+x 3 seeds), frozen with checksums in `data/AL_matriz_semillas.sha256`.
+
+**Paired prefix-vs-window experiment (E19)** — 6 trainings, 3 paired seeds, each
+arm certified before it was allowed to train. Mean paired delta
+(`correct_window` minus `legacy_prefix`):
+
+| Metric | Mean delta | Range over seeds | Better direction |
+|---|---:|---|---|
+| PSNR | +0.5346 | -0.1011 … +0.9827 | higher |
+| SSIM | +0.0248 | +0.0041 … +0.0630 | higher |
+| LPIPS | -0.0159 | -0.0433 … -0.0014 | lower |
+| DISTS | -0.0065 | -0.0212 … +0.0056 | lower |
+
+The pre-specified reading, fixed before any arm trained, is that a difference
+counts only if all three pairs agree in direction *and* the mean clears
+run-to-run variability. On the primary endpoint (LPIPS) the direction is
+consistent across all three pairs but the magnitude does not clear it, so the
+outcome is reported as **not resolvable at this sample size** — not as
+equivalence.
+
+The evaluation was run twice: a preliminary pass
+(`data/e19/`, retained as `e19_prefix_vs_window_preliminary_20260727` upstream)
+and a strict pass that additionally digests the weights each arm loads and hashes
+the frozen test trees, metric weights and environment before inferring. The two
+agree on all twelve paired deltas bit-identically; the strict pass is the one
+released here.
 
 ## Licences
 

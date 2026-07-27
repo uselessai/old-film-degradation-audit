@@ -1,0 +1,5 @@
+metric,better_direction,n_paired_seeds,mean_delta_window_minus_legacy,sample_sd_delta,median_delta,min_delta,max_delta,mean_improvement_oriented_delta,window_better_seeds,ties,legacy_better_seeds,interpretation_scope
+PSNR,higher,3,0.534605012844,0.56573120151,0.722249768622,-0.101106538754,0.982671808664,0.534605012844,2,0,1,descriptive_only_no_inference
+SSIM,higher,3,0.024752386398,0.0331542218333,0.00712321785931,0.00413719428607,0.0629967470486,0.024752386398,3,0,0,descriptive_only_no_inference
+LPIPS,lower,3,-0.0158581979225,0.0237801636619,-0.00285880151888,-0.0433044460466,-0.0014113462021,0.0158581979225,3,0,0,descriptive_only_no_inference
+DISTS,lower,3,-0.00650638969739,0.0135785005026,-0.00387408922116,-0.021208313038,0.00556323316693,0.00650638969739,2,0,1,descriptive_only_no_inference

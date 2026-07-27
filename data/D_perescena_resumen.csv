@@ -1,0 +1,5 @@
+metric,clips_run193_gana,clips_total
+PSNR,20,20
+SSIM,14,20
+LPIPS,2,20
+DISTS,1,20

@@ -1,0 +1,8 @@
+espacio,conjunto,HV_norm
+fair RRTN 8D (5 modelos),todos,0.262763
+fair RRTN 8D (5 modelos),solo baseline,0.073274
+fair RRTN 8D (5 modelos),sin run193@10k,0.073274
+fair RRTN 8D (5 modelos),contribucion run193@10k,0.18948900000000002
+cross-arch 4D @20k (10 modelos),todos,0.6827755
+cross-arch 4D @20k (10 modelos),contribucion run193@10k,0.09303149999999993
+cross-arch 4D @20k (10 modelos),contribucion baseline,0.0

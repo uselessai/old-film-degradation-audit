@@ -1,0 +1,4 @@
+arch,dataset,cdc_index,n_clips
+rrtn,MAMBA_V4,0.005762,20
+rtn,MAMBA_V4,0.003893,20
+mamba,MAMBA_V4,0.005434,20

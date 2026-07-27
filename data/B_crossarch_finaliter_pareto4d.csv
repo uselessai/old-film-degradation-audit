@@ -1,0 +1,11 @@
+arch,dataset,experiment,iter,PSNR,SSIM,LPIPS,DISTS,n_clips,n_frames,modelo,pareto_4d
+rrtn,REDS(base),rrtn_reds_320x180,20000,18.3411,0.6484,0.2616,0.1656,20,1680,rrtn/REDS(base),True
+rrtn,RRTN,ct_rrtn_data_rrtn,20000,18.5839,0.6111,0.2736,0.1695,20,1680,rrtn/RRTN,True
+rrtn,RTN,ct_rrtn_data_rtn,20000,19.1419,0.6265,0.2911,0.185,20,1680,rrtn/RTN,False
+rrtn,MAMBA,ct_rrtn_data_mamba,20000,18.7774,0.5619,0.4173,0.2765,20,1680,rrtn/MAMBA,False
+rtn,RRTN,ct_rtn_data_rrtn,35000,20.6886,0.6533,0.2788,0.1908,20,1680,rtn/RRTN,True
+rtn,RTN,ct_rtn_data_rtn,55000,20.5679,0.6519,0.2704,0.1895,20,1680,rtn/RTN,True
+rtn,MAMBA,ct_rtn_data_mamba,40000,19.8282,0.6804,0.2577,0.1707,20,1680,rtn/MAMBA,True
+mamba,RRTN,ct_mamba_data_rrtn,80000,20.3547,0.6176,0.3099,0.2064,20,1680,mamba/RRTN,False
+mamba,RTN,ct_mamba_data_rtn,20000,21.1904,0.6361,0.3158,0.2068,20,1680,mamba/RTN,True
+mamba,MAMBA,RNN_Swin_4_reds_320x180,90000,21.0517,0.6462,0.282,0.1933,20,1680,mamba/MAMBA,True

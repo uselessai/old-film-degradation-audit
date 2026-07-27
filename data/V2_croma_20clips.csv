@@ -1,0 +1,8 @@
+condicion,n_clips,croma_medio,croma_p99,pct_pix_croma_gt5
+INPUT (real footage),20,0.4868,1.4091,0.0107
+rrtn_ctrl_full,20,0.0000,0.0000,0.0000
+rtn_gtsharp_on,20,0.3882,2.1933,0.0248
+rtn_gtsharp_off,20,0.3211,1.7420,0.0035
+mamba_gtsharp_on,20,0.4822,2.6993,0.0501
+mamba_gtsharp_off,20,0.5762,2.2638,0.0026
+mamba_deglist5,20,0.0324,0.9895,0.0000

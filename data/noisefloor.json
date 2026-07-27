@@ -1,0 +1,114 @@
+{
+  "source_csv": "data/AL_matriz_semillas.csv",
+  "source_sha256": "b04d3c1d331aef7e8ac9b1e6a76938f205fb0eca5099a52b4b459d3ed47aed27",
+  "seeds": [
+    "2021",
+    "424242",
+    "7"
+  ],
+  "cells_evaluated": 9,
+  "cells_with_two_or_more_seeds": 9,
+  "sensitivity_to_confounded_cell": {
+    "cell": [
+      "mamba",
+      "MAMBA"
+    ],
+    "confounded_seed": "2021",
+    "all_cells": {
+      "PSNR": 1.016376604536493,
+      "SSIM": 0.029668127221162757,
+      "LPIPS": 0.017164652842614356,
+      "DISTS": 0.012512127531899338
+    },
+    "excluding_cell": {
+      "PSNR": 1.0948105178562129,
+      "SSIM": 0.02911497501891168,
+      "LPIPS": 0.016793047877028566,
+      "DISTS": 0.01172513068839907
+    },
+    "excluding_seed": {
+      "PSNR": 1.0160004240038738,
+      "SSIM": 0.02861741999873049,
+      "LPIPS": 0.017164652842614356,
+      "DISTS": 0.011072557180016124
+    },
+    "delta_excluding_cell": {
+      "PSNR": 0.07843391331971983,
+      "SSIM": -0.0005531522022510782,
+      "LPIPS": -0.0003716049655857895,
+      "DISTS": -0.0007869968435002678
+    },
+    "within_cell": {
+      "PSNR": {
+        "confounded_seed_value": 20.759396344575087,
+        "clean_seed_values": {
+          "7": 20.76278196936866,
+          "424242": 21.14830164255382
+        },
+        "clean_range": 0.38551967318516134,
+        "confounded_inside_clean_range": false
+      },
+      "SSIM": {
+        "confounded_seed_value": 0.6009142674758621,
+        "clean_seed_values": {
+          "7": 0.6103706324777525,
+          "424242": 0.6350076123150334
+        },
+        "clean_range": 0.02463697983728097,
+        "confounded_inside_clean_range": false
+      },
+      "LPIPS": {
+        "confounded_seed_value": 0.3230807431836923,
+        "clean_seed_values": {
+          "7": 0.33004939173161973,
+          "424242": 0.30991189916431905
+        },
+        "clean_range": 0.020137492567300685,
+        "confounded_inside_clean_range": true
+      },
+      "DISTS": {
+        "confounded_seed_value": 0.22763554277022674,
+        "clean_seed_values": {
+          "7": 0.2146794096032778,
+          "424242": 0.20882744049032526
+        },
+        "clean_range": 0.005851969112952549,
+        "confounded_inside_clean_range": false
+      }
+    }
+  },
+  "rows": {
+    "PSNR": {
+      "seed_only": 1.016376604536493,
+      "seed_only_n": 9,
+      "column": 0.6388443133393965,
+      "column_n": 3,
+      "sign_kept": 12,
+      "sign_total": 18
+    },
+    "SSIM": {
+      "seed_only": 0.029668127221162757,
+      "seed_only_n": 9,
+      "column": 0.029916734784694327,
+      "column_n": 3,
+      "sign_kept": 11,
+      "sign_total": 18
+    },
+    "LPIPS": {
+      "seed_only": 0.017164652842614356,
+      "seed_only_n": 9,
+      "column": 0.020551683217287064,
+      "column_n": 3,
+      "sign_kept": 11,
+      "sign_total": 18
+    },
+    "DISTS": {
+      "seed_only": 0.012512127531899338,
+      "seed_only_n": 9,
+      "column": 0.014601722449064233,
+      "column_n": 3,
+      "sign_kept": 11,
+      "sign_total": 18
+    }
+  }
+}

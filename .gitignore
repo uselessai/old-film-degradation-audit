@@ -1,0 +1,10 @@
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+*.pth
+*.ckpt
+OUTPUT/
+frames/
+*.mp4
+*.avi
+.venv/

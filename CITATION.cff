@@ -1,0 +1,22 @@
+cff-version: 1.2.0
+message: "If you use these measurements or scripts, please cite the article."
+title: "Audit of synthetic degradation pipelines in old-film restoration: experiments and measurements"
+abstract: >-
+  Experiments, per-clip measurements, treatment certificates and analysis code
+  for an audit of the degradation pipelines used by the RTN / RRTN / MambaOFR /
+  MgfrOFR lineage of old-film restoration models.
+type: dataset
+license: CC-BY-4.0
+repository-code: "https://github.com/uselessai/old-film-degradation-audit"
+keywords:
+  - film restoration
+  - synthetic degradation
+  - reproducibility
+  - treatment identity
+authors:
+  - family-names: "Álvarez-González"
+    given-names: "Laura"
+  - family-names: "Fuentes-Pineda"
+    given-names: "Gibran"
+  - family-names: "Molino-Minero-Re"
+    given-names: "Erik"

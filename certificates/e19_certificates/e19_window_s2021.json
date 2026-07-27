@@ -1,0 +1,113 @@
+{
+  "precomputed_input": {
+    "status": "PASS",
+    "message": "pre-computed input reaches the model",
+    "evidence": {
+      "declared_use_precomputed": true,
+      "sentinel_generator": true,
+      "generators_disabled": [
+        "degradation_video_list_4"
+      ],
+      "generator_reached": false,
+      "bimodality": 1.0,
+      "n_frames_delivered": 5
+    }
+  },
+  "temporal_window": {
+    "status": "PASS",
+    "message": "7 distinct windows over 15/32 frames (46.9% of the clip)",
+    "evidence": {
+      "windows_observed": [
+        [
+          5,
+          6,
+          7,
+          8,
+          9
+        ],
+        [
+          11,
+          12,
+          13,
+          14,
+          15
+        ],
+        [
+          0,
+          1,
+          2,
+          3,
+          4
+        ],
+        [
+          1,
+          2,
+          3,
+          4,
+          5
+        ],
+        [
+          2,
+          3,
+          4,
+          5,
+          6
+        ],
+        [
+          3,
+          4,
+          5,
+          6,
+          7
+        ],
+        [
+          4,
+          5,
+          6,
+          7,
+          8
+        ],
+        [
+          5,
+          6,
+          7,
+          8,
+          9
+        ]
+      ],
+      "distinct_windows": 7,
+      "unique_frames": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8,
+        9,
+        11,
+        12,
+        13,
+        14,
+        15
+      ],
+      "coverage_of_clip": 0.4688
+    }
+  },
+  "_expected_temporal_window": "PASS",
+  "_arm": "window",
+  "_seed": 2021,
+  "_config": {
+    "path": "/home/laura/02ImproveData/zBringing-Old-Films-Back-to-Life/configs/e19_window_s2021.yaml",
+    "sha256": "1bb06d76766ef0c0ae1878c91c70ac678e7cbc3baaf6bd8758d7ffe1703b57ab"
+  },
+  "_data": {
+    "gt": "c309427da492f98ee958a1371a10c25985ad58cf911535e41033d077839b83d9",
+    "gt_files": 24000,
+    "lq": "10ca42fe30fefe144eaf9c431f9d25db3b18cca76668233c951d867277de5042",
+    "lq_files": 24000
+  },
+  "_order_index": 1
+}

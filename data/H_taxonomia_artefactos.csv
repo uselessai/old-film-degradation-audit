@@ -1,0 +1,26 @@
+familia_artefacto,plantilla_RTN_lineage (RTN/RRTN/MambaOFR),DeepRemaster (paper 2019),TAPE (WACV24),interfaz_Laura
+rayas/scratches por overlay de banco,si (banco noise_data 6152 PNGs; seleccion ALEATORIA por frame),si (descrito en paper; codigo no publicado),no (artefactos de videotape no de film),si (template + procedural + vertical + dynamic)
+rayas con movimiento temporal coherente,parcial (modo moving-line solo con prob 0.2),desconocido (codigo no publicado),n/a,si (TemporalState + motion_profiles)
+manchas/blobs/suciedad,via banco de overlays (sin control parametrico),si (paper),no,si (modulo parametrico blobs)
+drips/goteos de emulsion,no,no,no,si
+quemados (burn),no,no,no,si
+vineta,no,no,no,si
+light leak,no,no,no,si
+flicker de luminancia,no (solo color-jitter por frame),si (paper menciona intensidad),no,si
+frame flash (fotogramas velados),no,no,no,si
+blur isotropico/anisotropico,si,si,no,si
+ruido gaussiano/speckle,si,si,si (tape noise),si (noise + grain)
+salt & pepper,no,no,no,si
+compresion JPEG,si,no,no,si
+downsample/rescale,si,si,no,si
+aberracion cromatica,no,no,parcial (chroma loss por scanline; analogico),si
+tono/sepia/B&N,parcial (color jitter; port a gris en RRTN),si (gris),si (undersaturation),si (tone modes + bw_soft + clean_bw)
+contraste,modulo presente (change_contrast.py) no invocado en _4,si (paper),no,si
+oscurecimiento semantico (objetos),no,no,no,si (yolo_darkening con segmentacion)
+artefactos VHS (mistracking/edge waving),no,no,si (After Effects),no
+GT procesado (sharpening),SI SIEMPRE (USM real-ESRGAN hardcodeado),desconocido,no documentado,flag enable_gt_sharpening (default off)
+coherencia temporal explicita,parcial (params por clip; overlays por frame),si (paper),si (render de video continuo),si (TemporalState)
+generacion online durante training,si,si,no (dataset fijo pre-renderizado),si (ambas: online y precomputado)
+configurable por receta reproducible,no (hardcodeado en util.py),no,no (composicion manual en After Effects),si (recetas JSON + recipes_registry 281 entradas)
+calibracion estadistica contra material real,no,no,no,si (73299 trials; 4 distancias)
+codigo de degradacion publicado,si (heredado de RTN),NO,no (solo dataset renderizado),si

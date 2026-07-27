@@ -1,0 +1,41 @@
+Data licence and third-party material
+=====================================
+
+The CODE in this repository (everything under scripts/) is MIT-licensed; see
+LICENSE.
+
+The DERIVED DATA produced by this study -- the per-clip metric tables under
+data/, the treatment certificates under certificates/, the file manifests, and
+the analysis outputs -- are released under the Creative Commons Attribution 4.0
+International licence (CC BY 4.0):
+
+    https://creativecommons.org/licenses/by/4.0/
+
+That licence covers the measurements we made. It does NOT and cannot cover the
+material those measurements were made from, which we do not own:
+
+  * REDS (REalistic and Dynamic Scenes) -- the clean source frames used for
+    training and for the development benchmark. Obtain it from its original
+    distributors under their terms. It is not redistributed here.
+
+  * DAVIS -- used for one external-content check. Same: original terms, not
+    redistributed here.
+
+  * Archival evaluation footage -- public-domain films obtained from the
+    Internet Archive. Item identifiers, file names, time intervals and hashes
+    are recorded in data/AM_procedencia_peliculas.csv so that any clip can be
+    re-obtained from source. Availability on the Internet Archive is not by
+    itself proof of a right to redistribute, so the frames are not included in
+    this repository; the provenance record is.
+
+  * The artefact template bank (noise_data) -- 6,152 scans distributed with
+    DeepRemaster and redistributed by two of the audited repositories. It is not
+    ours and is not included here. Its provenance chain is documented in
+    data/AK_linaje_plantilla_compartida.csv.
+
+  * The audited repositories (RTN, RRTN, MambaOFR, MgfrOFR) -- each remains
+    under its own licence. This repository contains no copy of them; it records
+    their commit hashes and what our instrumentation observed when they ran.
+
+If you redistribute anything from this repository, attribute the derived data to
+the article, and go to the original sources for everything listed above.

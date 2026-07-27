@@ -1,0 +1,9 @@
+variant,metric,n_celdas,spearman_rho,p_value
+v2,PSNR,9,0.9167,0.00051
+v2,SSIM,9,0.8167,0.00722
+v2,LPIPS,9,0.4833,0.18747
+v2,DISTS,9,0.7167,0.02982
+v3,PSNR,9,0.9667,2e-05
+v3,SSIM,9,0.8833,0.00159
+v3,LPIPS,9,0.954,7e-05
+v3,DISTS,9,0.95,9e-05

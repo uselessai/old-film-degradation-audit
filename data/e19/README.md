@@ -1,25 +1,29 @@
 # E19 — paired `legacy_prefix` vs `correct_window`
 
-Six trainings, three paired seeds, each arm certified before it was allowed to
-train. Evaluated twice; the strict pass released here additionally digests the
-weights each arm loads and hashes the frozen test trees, perceptual-metric
-weights and environment before inferring. Both passes agree on all twelve paired
-differences bit-identically.
+Six trainings and three paired seeds. The launcher is designed to certify each
+arm before training; the released certificates record the gate outcomes, but do
+not independently timestamp that chronology. Evaluation ran twice. The strict
+pass additionally digested the weights each arm loaded and hashed the frozen
+test trees, perceptual-metric weights and environment before inferring. Both
+passes agree on all twelve paired differences bit-identically.
+
+This directory contains the strict pass's **public tabular/provenance subset**,
+not its complete output.
 
 ## Two checksum files, and why
 
 | File | Covers | Use |
 |---|---|---|
-| `SHA256SUMS.release` | the 11 files in this directory | `sha256sum -c` here; it verifies |
-| `SHA256SUMS.full-internal-inventory` | all 10,113 files the evaluation produced locally | inventory of the complete local result, **not** verifiable against this directory |
+| `SHA256SUMS.release` | the 11 released result files listed in it | run `sha256sum -c SHA256SUMS.release` from this directory |
+| `SHA256SUMS.full-internal-inventory` | all 10,113 files the evaluation produced locally | metadata inventory of the complete local result, **not** a publicly verifiable checksum set |
 
 The second is kept because it records what the run produced, including the
 10,080 inference frames. Those frames are not redistributed: they are derived
 images of archival footage whose international rights status varies by film (see
-`../AM_procedencia_peliculas.csv`), and they are reconstructible from the
-released checkpoints and the frozen test set. Verifying it here would report
-10,102 missing files, which is why it is named as an inventory rather than left
-where it would look like a failed checksum.
+`../AM_procedencia_peliculas.csv`). The checkpoints and frozen test trees are
+also not released. The inventory therefore records hashes and names but cannot
+reconstruct or verify the omitted bytes. Running it as a checksum manifest here
+would report 10,102 missing files.
 
 ## What is here
 
@@ -31,10 +35,16 @@ where it would look like a failed checksum.
   and environment, taken before inference
 - `e19_evaluation_provenance.json` — the same taken after, plus the command run
 
+Run `../../verify_public_release.sh` from this directory, or
+`./verify_public_release.sh` from the repository root, to verify the hashes and
+arithmetic that the public subset can actually support. Full strict validation
+requires the omitted local result, test trees and checkpoints.
+
 ## No decision rule
 
-The pre-registration states that the multi-seed range is context and not a
-decision threshold, and that the pattern must not become a binary
-effect/no-effect call. An earlier revision applied such a rule anyway and
-described it as pre-specified; it was written after the runs finished and has
-been removed. These files carry the differences, not a verdict.
+The retrospective analysis plan treats the multi-seed range as context rather
+than a decision threshold and does not convert the pattern into a binary
+effect/no-effect call. An earlier revision applied such a rule and incorrectly
+described it as prior; it was written after the runs finished and has been
+removed. The release contains no dated pre-registration. These files carry the
+differences, not a verdict.

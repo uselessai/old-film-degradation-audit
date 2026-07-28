@@ -1,10 +1,10 @@
 #!/usr/bin/env python
-"""Fail-closed evaluation driver for the six-run E19 paired experiment.
+"""Fail-closed evaluation driver for the six-run E19 paired pilot.
 
 This script is deliberately separate from ``e19_prefix_vs_window.py``.  The
 training launcher may skip an existing checkpoint, while this evaluator accepts
-nothing unless the complete, pre-specified 3-seed x 2-arm campaign can be
-reconstructed from disk.
+nothing unless the complete 3-seed x 2-arm design recorded by the launcher and
+the six configurations can be reconstructed from disk.
 
 Read-only preflight (safe while training is still in progress)::
 
@@ -104,8 +104,10 @@ ARMS: dict[str, dict[str, str]] = {
     },
 }
 
-# This is the order pre-specified and produced by e19_prefix_vs_window.py for
-# seeds [2021, 7, 424242]: alternate which arm goes first within each seed.
+# This is the order implemented by e19_prefix_vs_window.py for seeds
+# [2021, 7, 424242]: alternate which arm goes first within each seed. The
+# released files document the order but do not independently establish when it
+# was fixed.
 PLANNED_ORDER: tuple[tuple[str, int], ...] = (
     ("legacy", 2021),
     ("window", 2021),

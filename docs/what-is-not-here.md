@@ -3,16 +3,21 @@
 Publishing a study means publishing enough to check it, not everything that was
 on the disk. Four categories are deliberately absent.
 
-**Source frames and archival footage.** REDS, DAVIS and the public-domain film
-clips are not redistributed. Their provenance is recorded well enough to rebuild
-the evaluation set: `data/AM_procedencia_peliculas.csv` gives item identifier,
-file name, time interval and hash per clip. Availability on the Internet Archive
-is not by itself a right to redistribute, so we record the path back to the
-source rather than mirroring it.
+**Source frames and archival footage.** REDS, DAVIS and the archival-film clips
+are not redistributed. `data/AM_procedencia_peliculas.csv` identifies the source
+item and downloaded-file hash, but the released metadata does not include every
+interval end, exact frame rate, extraction command or resampling choice required
+for byte-identical reconstruction of the evaluation set. Rights status also
+varies by film and jurisdiction. Availability on the Internet Archive is not by
+itself a right to redistribute, so we record the path back to the source rather
+than mirroring it.
 
 **Model checkpoints.** The trainings produce several hundred gigabytes of
-weights. What the article claims about them is in the metric tables, which are
-here; the weights are available on request and go to the archival deposit.
+weights. They are not part of this repository or the v0.1.1 archival deposit.
+The public release therefore supports inspection of the deposited metric tables
+and provenance records, not re-inference from the original weights. The absolute
+paths retained in configurations are provenance records, not a turnkey training
+package.
 
 **The artefact template bank.** 6,152 scans, distributed with DeepRemaster and
 redistributed by two of the audited repositories. Not ours. Its provenance chain
@@ -28,7 +33,17 @@ the point of releasing the protocol separately: it does not need our data.
 
 ## What that leaves checkable without a GPU
 
-- Every figure in the manuscript's run-to-run variability table, recomputed from
+- The released E18 run-to-run variability summary, recomputed from
   `data/AL_matriz_semillas.csv` by `scripts/make_noisefloor_table.py`.
-- Every treatment certificate, re-derivable from public clones in seconds.
-- Every per-clip metric behind every comparison in the article.
+- The released treatment-certificate records. Re-running the treatment audit
+  requires independently obtained audited clones and their applicable
+  third-party dependencies.
+- The E19 11-file public subset, its per-clip-to-cell-to-pair arithmetic, and the
+  consistency of its certificates, configurations and manifest records.
+- The deposited per-clip metric tables as data. Comparisons outside E18/E19 do
+  not all have a public, automated manuscript-regeneration check.
+
+Run `./verify_public_release.sh` for exactly this public scope. The
+`scripts/preflight_repro_release.sh --static/--final` and
+`scripts/e19_validate_strict.py` paths are local checks that additionally need
+the manuscript, source/test trees, checkpoints, logs or full strict output.

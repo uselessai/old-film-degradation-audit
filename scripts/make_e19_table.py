@@ -69,7 +69,9 @@ SUMMARY = RESULTS / SUMMARY_NAME
 OUT = PAPER / "elsarticle" / "generated_e19.tex"
 METRICS = ("PSNR", "SSIM", "LPIPS", "DISTS")
 DEC = {"PSNR": 3, "SSIM": 4, "LPIPS": 4, "DISTS": 4}
-PRIMARY = "LPIPS"          # pre-specified in the supplement, before any run
+# Endpoint used by the retrospective descriptive closeout. The release contains
+# no dated artefact establishing this choice before the first reported run.
+PRIMARY = "LPIPS"
 
 #: The seed order, declared once and used for both the values and the header.
 #:
@@ -108,13 +110,12 @@ def describe(deltas: dict[str, float], better: str) -> dict:
     """Describe the paired differences. No rule, no verdict, no threshold.
 
     An earlier version of this file implemented a binary resolved/unresolved
-    decision and attributed it to the pre-registration. The pre-registration says
-    the opposite --- that the E18 range is context and must not become a decision
-    threshold, and that the pattern must not be converted into a binary
-    effect/no-effect call. That rule was written after the six runs finished, so
-    it was neither pre-specified nor entitled to the authority of one. It is
-    removed. What remains is what three paired runs can support: the sign of each
-    difference, how many agree, and the spread.
+    decision and incorrectly attributed prior standing to it. That rule was
+    written after the six runs finished and has been removed. The retrospective
+    analysis plan treats the E18 range as context, not a decision threshold, and
+    does not turn the pattern into a binary effect/no-effect call. What remains
+    is what three paired runs can support: the sign of each difference, how many
+    agree, and the spread.
     """
     vals = list(deltas.values())
     if not vals:
@@ -198,8 +199,8 @@ def build_tex() -> str:
         per = " & ".join(f"{d[s]:+.{dec}f}" for s in seeds)
         # Report how many pairs favour correct_window, and nothing more: with three
         # run-level pairs there is no basis for a significance, equivalence or
-        # bound claim, and the pre-registration forbids converting the pattern
-        # into a binary decision.
+        # bound claim, and the retrospective descriptive plan does not convert
+        # the pattern into a binary decision.
         # The range is emitted as \eNineRangeM rather than as a ninth column:
         # the table already runs to the width of one column, and the closeout's
         # requirement is that the figure be printed and generated, not that it

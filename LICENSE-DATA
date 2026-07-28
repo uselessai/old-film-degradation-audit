@@ -1,8 +1,8 @@
 Data licence and third-party material
 =====================================
 
-The CODE in this repository (everything under scripts/) is MIT-licensed; see
-LICENSE.
+The CODE in this repository (including `verify_public_release.sh` and everything
+under `scripts/`) is MIT-licensed; see LICENSE.
 
 The DERIVED DATA produced by this study -- the per-clip metric tables under
 data/, the treatment certificates under certificates/, the file manifests, and
@@ -21,12 +21,15 @@ material those measurements were made from, which we do not own:
   * DAVIS -- used for one external-content check. Same: original terms, not
     redistributed here.
 
-  * Archival evaluation footage -- public-domain films obtained from the
-    Internet Archive. Item identifiers, file names, time intervals and hashes
-    are recorded in data/AM_procedencia_peliculas.csv so that any clip can be
-    re-obtained from source. Availability on the Internet Archive is not by
-    itself proof of a right to redistribute, so the frames are not included in
-    this repository; the provenance record is.
+  * Archival evaluation footage -- films obtained from the Internet Archive.
+    Rights status varies by film and jurisdiction: the evidence and unresolved
+    limits are recorded per title in data/AM_procedencia_peliculas.csv. Some
+    sources are in the public domain in the United States while international
+    status is unverified or differs; no worldwide public-domain claim is made.
+    Item identifiers and downloaded-file hashes identify the sources, but the
+    released metadata is not a byte-identical clip reconstruction recipe.
+    Availability on the Internet Archive is not by itself proof of a right to
+    redistribute, so the frames are not included here.
 
   * The artefact template bank (noise_data) -- 6,152 scans distributed with
     DeepRemaster and redistributed by two of the audited repositories. It is not

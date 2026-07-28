@@ -14,11 +14,19 @@ This repository holds the study — what we ran, what we measured, and what the
 numbers were — so that the tool repository can stay small enough to install and
 read.
 
+## Release status
+
+This working tree prepares **v0.1.2**. The currently deposited version at
+[doi:10.5281/zenodo.21647577](https://doi.org/10.5281/zenodo.21647577) is
+**v0.1.1** and does not contain the v0.1.2 corrections until a new Zenodo
+version is published. No current DOI should be presented as evidence for these
+unpublished working-tree changes.
+
 ## Layout
 
 | Path | What is in it |
 |---|---|
-| `data/` | Per-clip and per-cell metric tables, the multi-seed matrix, provenance records, file manifests, and the frozen checksums the manuscript quotes. `data/per_clip/` holds the raw per-clip tables of every evaluation campaign, underlying each table, test and figure |
+| `data/` | Released per-clip and per-cell metric tables, the multi-seed matrix, provenance records, file manifests, and frozen checksums. `data/per_clip/` contains the deposited per-clip tables; the presence of a table does not by itself mean that every manuscript number has an automated regeneration check |
 | `certificates/` | Treatment certificates: `certificates_released/` for the published repositories, `certificates_working/` for the copies this study trained with, `e19_certificates/` per arm and seed |
 | `scripts/` | The campaign launchers and the analysis that turns their output into the tables in the article |
 | `configs/` | Resolved training configurations, kept as the record of each arm. The six E19 files retain their absolute paths on purpose: their digests are what the certificates signed, so anonymising them would break the record they exist to be |
@@ -27,6 +35,7 @@ read.
 | `environment_pip_freeze.txt` | Lockfile of the single environment every training and evaluation ran under |
 | `docs/` | Notes on reproduction and on what is and is not included here |
 | `archive/e19_protocol_snapshot_1.0.2/` | The complete source tree of the protocol version that certified E19, all 29 files with digests — the instrument changed afterwards, and both states are kept |
+| `archive/e19_campaign_source/` | Byte-exact snapshots of the E19 launcher and evaluator that the strict provenance record hashed; active v0.1.2 scripts correct their narrative but are not substituted for historical bytes |
 | `archive/superseded/` | Code that was replaced, with the reason. Nothing is deleted; nothing here should be run |
 | `archive/withdrawn_analyses/` | Analyses withdrawn after the treatment audit, indexed with the reason each fails |
 
@@ -35,10 +44,11 @@ read.
 - `batch_matrix_seeds.py` — the 3×3 cross-training matrix, replicated over three
   seeds (27 trainings). `--list` shows progress; `--analyze` writes the frozen
   metric table.
-- `e19_prefix_vs_window.py` — the paired experiment isolating one divergence:
+- `e19_prefix_vs_window.py` — the paired pilot isolating one divergence:
   the released temporal indexing (`legacy_prefix`) against the frame the sampler
   actually selected (`correct_window`), with byte-identical data in both arms.
-  Every arm is certified before it is allowed to train.
+  The launcher runs its identity gates before it starts an arm; the public
+  certificates record the outcomes but contain no independent timestamp.
 - `e19_evaluate.py` — scores the finished arms. Deliberately a separate program
   from the one that launches them.
 - `make_noisefloor_table.py` — regenerates the run-to-run variability table, and
@@ -52,23 +62,38 @@ read.
   columns with `sorted()` over seeds read as strings, so columns two and three
   carried each other's seed for a full revision while the staleness check
   reported the file as current. A generator agreeing with itself is not evidence.
-- `e19_validate_strict.py` — revalidates the released strict result against the
-  files its provenance record froze. `--snapshot-root archive/e19_protocol_snapshot_1.0.2`
-  points it at the historical protocol; without that flag it reads the current
-  tree and correctly refuses, because those are not the bytes that produced the
-  result.
+- `e19_validate_strict.py` — the **local full-result** validator. It needs the
+  complete strict output, frozen test trees and other files that are deliberately
+  absent from this repository. `--snapshot-root
+  archive/e19_protocol_snapshot_1.0.2` points it at the historical protocol;
+  without that flag it reads the current tree and correctly refuses, because
+  those are not the bytes that produced the result.
 - `check_highlights.py`, `make_graphical_abstract.py` — keep the separately
   submitted deliverables from drifting away from the manuscript.
-- `preflight_repro_release.sh` — the release gate. It runs every checker above,
-  including one that must *fail*, and reports READY only if all of them agree.
+- `preflight_repro_release.sh` — the local monorepo gate. Its `--static` and
+  `--final` modes need the manuscript, four working repositories, checkpoints,
+  logs and the full strict result. They are not public-clone checks.
+- `verify_public_release.sh` — the CPU-only public-release verifier. It runs
+  from this repository alone and checks the E18 derivation, the 11-file E19
+  public subset, E19 table arithmetic, certificates/configuration records,
+  manifest records, both historical source snapshots and the internal-inventory
+  metadata. It explicitly does not claim to verify omitted checkpoints,
+  source/test frames or inference images.
 - `chain_e18_close_then_e19.sh` — waits for the GPU, closes the matrix campaign,
   refuses to continue if fewer than 27 cells are present, then starts the paired
   experiment.
 
 ## Reproducing
 
-The measurements here can be re-derived without a GPU: `make_noisefloor_table.py`
-recomputes every figure in the manuscript's variability table from
+Start with the public, fail-closed check:
+
+```bash
+./verify_public_release.sh
+```
+
+It needs only Bash, Python 3 and the files in this repository. The measurements
+covered by that command can be re-derived without a GPU:
+`make_noisefloor_table.py` recomputes the released E18 variability summary from
 `data/AL_matriz_semillas.csv`, whose SHA-256 is recorded alongside it.
 
 `make_e19_table.py` regenerates the article's E19 macros from `data/e19/`, in a
@@ -97,9 +122,10 @@ Both campaigns are closed.
 **Multi-seed matrix (E18)** — 27 cells (9 architecture x generator combinations
 x 3 seeds), frozen with checksums in `data/AL_matriz_semillas.sha256`.
 
-**Paired prefix-vs-window experiment (E19)** — 6 trainings, 3 paired seeds, each
-arm certified before it was allowed to train. Mean paired delta
-(`correct_window` minus `legacy_prefix`):
+**Paired prefix-vs-window experiment (E19)** — 6 trainings and 3 paired seeds.
+The local campaign log records certification before each reported arm, while the
+public certificates themselves do not independently timestamp that chronology.
+Mean paired delta (`correct_window` minus `legacy_prefix`):
 
 | Metric | Mean delta | Range over seeds | Better direction |
 |---|---:|---|---|
@@ -108,14 +134,13 @@ arm certified before it was allowed to train. Mean paired delta
 | LPIPS | -0.0159 | -0.0433 … -0.0014 | lower |
 | DISTS | -0.0065 | -0.0212 … +0.0056 | lower |
 
-What is provably fixed before any reported arm trained, because it is written
-into `e19_prefix_vs_window.py` and the six generated configurations: the two
-arms, the three paired seeds, the alternating execution order, and the frozen
-bank both arms consume. What is **not** in those files: the primary endpoint, the
-unit of replication and the exclusion rule. Those were our intent and we hold no
-dated artefact that puts them before the first reported run, so we do not call
-this a pre-registration or claim that standing for them. The analysis is a
-retrospective descriptive closeout.
+The released launcher and six configurations document the implemented design:
+the two arms, three paired seeds, alternating execution order and frozen-bank
+identities. These files do **not** independently establish when those choices
+were fixed. Nor do they contain a dated primary endpoint, unit-of-replication or
+exclusion-rule declaration. We therefore do not call this a pre-registration or
+claim that standing for it. LPIPS is the endpoint used by the retrospective
+descriptive closeout.
 
 No decision rule is applied. The multi-seed range is context rather than a
 threshold, no justified smallest effect of interest exists for this contrast, and
@@ -140,15 +165,19 @@ claim is made**, and none can be with three run-level pairs.
 > labels, and one sentence named seed 7 as the dominant observation. The dominant
 > seed is 424242, at roughly 91% of the favourable LPIPS sum. Means, medians,
 > standard deviations and sign counts are invariant to column order and were never
-> affected — which is exactly why it survived. `make_e19_table.py --check` now
-> catches it.
+> affected — which is exactly why it survived. The public
+> `verify_public_release.sh` check now validates every seed-labelled E19 cell
+> against the deposited CSVs.
 
-The evaluation was run twice: a preliminary pass
-(`data/e19/`, retained as `e19_prefix_vs_window_preliminary_20260727` upstream)
-and a strict pass that additionally digests the weights each arm loads and hashes
-the frozen test trees, metric weights and environment before inferring. The two
-agree on all twelve paired deltas bit-identically; the strict pass is the one
-released here.
+The evaluation was run twice: a preliminary pass retained locally as
+`e19_prefix_vs_window_preliminary_20260727`, and a strict pass that additionally
+digests the weights each arm loads and hashes the frozen test trees, metric
+weights and environment before inferring. The two agree on all twelve paired
+deltas bit-identically. This repository releases the strict pass's **11-file
+tabular/provenance subset** plus an inventory of the complete local result. It
+does not release the checkpoints, frozen test trees, 10,080 inference images or
+the remaining strict-output files, so the full strict validation remains a local
+result rather than a publicly executable check.
 
 ## Licences
 

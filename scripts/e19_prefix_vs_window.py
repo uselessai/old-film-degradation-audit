@@ -1,10 +1,10 @@
 #!/usr/bin/env python
-"""E19 — Prospective experiment: does the temporal-indexing defect cost anything?
+"""E19 — Paired pilot: do outcomes differ between the two indexing modes?
 
 The audit established that RTN's loader computes a sampling window and then
-opens the clip prefix, delivering 7% of the training frames. What that costs
-downstream is a separate question, and this is the paired experiment that
-answers it.
+opens the clip prefix, making approximately 7% of the source-frame positions
+reachable. Whether this changes downstream metrics is a separate question, and
+this paired pilot probes it.
 
     arm A   RTN_FRAME_INDEX=legacy_prefix    (the released behaviour)
     arm B   RTN_FRAME_INDEX=correct_window   (the frame the sampler chose)
@@ -255,7 +255,7 @@ def main() -> int:
         return 2
 
     # Alternate which arm leads, so execution order is not confounded with the
-    # treatment (supplement, pre-specification of E19).
+    # treatment (the implemented E19 design alternates the leading arm).
     pairs = []
     for i, sd in enumerate(args.seeds):
         order = ("legacy", "window") if i % 2 == 0 else ("window", "legacy")
@@ -279,7 +279,7 @@ def main() -> int:
         return 1 if bad else 0
 
     if args.force:
-        log("REFUSED: --force is incompatible with the pre-specified "
+        log("REFUSED: --force is incompatible with the recorded "
             "exclusive-GPU design")
         return 3
     busy_pids = gpu_compute_pids()

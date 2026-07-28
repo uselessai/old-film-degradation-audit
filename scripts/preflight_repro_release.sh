@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# Read-only, fail-closed preflight for the final reproducibility release.
-# It never builds, deletes, copies, evaluates, or launches CUDA work.
+# Read-only, fail-closed preflight for the complete LOCAL monorepo.
+# It never builds, deletes, copies, evaluates, or launches CUDA work. Public
+# clones must use --public (or ../verify_public_release.sh): --static and
+# --final deliberately require manuscript and local-only campaign artefacts.
 set -euo pipefail
 
+RELEASE_ROOT=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 BASE=${BASE:-/home/laura/02ImproveData}
 PAPER=$BASE/paper
 RTN=$BASE/zBringing-Old-Films-Back-to-Life
@@ -11,11 +14,25 @@ MODE=${1:---final}
 
 case "$MODE" in
   --static|--final) ;;
+  --public)
+    if [ -f "$RELEASE_ROOT/verify_public_release.sh" ]; then
+      exec bash "$RELEASE_ROOT/verify_public_release.sh"
+    fi
+    PUBLIC_RELEASE=${PUBLIC_RELEASE:-$BASE/github/old-film-degradation-audit}
+    if [ -f "$PUBLIC_RELEASE/verify_public_release.sh" ]; then
+      exec bash "$PUBLIC_RELEASE/verify_public_release.sh"
+    fi
+    echo "Public verifier not found beside this tree or in $PUBLIC_RELEASE" >&2
+    exit 66
+    ;;
   *)
-    echo "Usage: $0 [--static|--final]" >&2
+    echo "Usage: $0 [--public|--static|--final]" >&2
     exit 64
     ;;
 esac
+
+echo "[SCOPE] local monorepo check: $MODE"
+echo "[SCOPE] use --public for the self-contained deposited subset"
 
 failures=0
 
@@ -98,7 +115,7 @@ else
   pass "no TODO in the manuscript source"
 fi
 
-echo "== treatment_identity 1.1.0 =="
+echo "== treatment_identity 1.1.1 =="
 for path in \
   "$PAPER/treatment_identity/pyproject.toml" \
   "$PAPER/treatment_identity/LICENSE" \
@@ -116,11 +133,11 @@ if [ "$certificate_count" -eq 9 ]; then
 else
   fail "expected 9 example certificates, found $certificate_count"
 fi
-if grep -Eq '__version__[[:space:]]*=[[:space:]]*[\"'\'']1\.1\.0[\"'\'']' \
+if grep -Eq '__version__[[:space:]]*=[[:space:]]*[\"'\'']1\.1\.1[\"'\'']' \
      "$PAPER/treatment_identity/treatment_identity/_version.py"; then
-  pass "package version 1.1.0"
+  pass "package version 1.1.1"
 else
-  fail "treatment_identity source version is not 1.1.0"
+  fail "treatment_identity source version is not 1.1.1"
 fi
 if grep -q 'treatment-certificate/1\.1' \
      "$PAPER/treatment_identity/treatment_identity/certificate.py"; then
@@ -203,7 +220,7 @@ if [ -x "$PYTHON" ]; then
       --result-dir "$BASE/metricas/fair_eval/e19_prefix_vs_window_strict_v1" \
       --snapshot-root "$PAPER/archive/e19_protocol_snapshot_1.0.2"
   run_check_expect_failure \
-    "strict validator still refuses the current 1.1.0 tree as frozen input" \
+    "strict validator still refuses the current 1.1.1 tree as frozen input" \
     "$PYTHON" "$PAPER/scripts/e19_validate_strict.py" \
       --result-dir "$BASE/metricas/fair_eval/e19_prefix_vs_window_strict_v1"
   run_check "protocol self-test discriminates injected failures" \

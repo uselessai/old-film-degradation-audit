@@ -2,7 +2,7 @@
 # Wait for the last E18 evaluation to finish, close E18, then start E19.
 #
 # The two must not overlap: cudnn.benchmark makes kernel selection sensitive to
-# device contention, and the E19 pre-specification requires one run per GPU.
+# device contention, and the recorded E19 design requires one run per GPU.
 # So this waits for the device to go quiet rather than racing for it.
 #
 #   nohup bash scripts/chain_e18_close_then_e19.sh > logs/chain.log 2>&1 &

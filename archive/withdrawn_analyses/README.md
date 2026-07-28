@@ -2,8 +2,8 @@
 
 Two analyses were reported in the first version of this study and are withdrawn
 from its argument. They are indexed here, and printed in full in the article's
-appendix, because a reader who consults the released checkpoints should find the
-numbers we computed rather than a gap.
+appendix, so that readers who inspect the released tables can find the numbers
+we computed rather than a gap. Checkpoints are not part of this release.
 
 Neither is a scientific result of this work. Neither should be cited as evidence.
 

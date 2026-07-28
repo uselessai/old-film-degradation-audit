@@ -1,0 +1,10 @@
+system,artefact,host,url_status,checked,verification,notes
+RTN,pre-trained models (RNN_Swin_4.zip),SharePoint (portland-my),404 FILE NOT FOUND,2026-07-28,not obtainable,host reachable; 401 at root so not a network or geo failure
+RTN,scratch templates (noise_data),SharePoint (portland-my),404 FILE NOT FOUND,2026-07-28,not obtainable,second dead link in the same README
+RRTN,rrtn_128_first.pth,GitHub releases,200 OK,2026-07-28,sha256 identical to local copy,43642639 bytes
+RRTN,rrtn_128_second.pth,GitHub releases,200 OK,2026-07-28,same size as local copy,43642639 bytes
+RRTN,noise_data.zip,GitHub releases,200 OK,2026-07-28,available,942.5 MB; the only working mirror of the shared bank
+MambaOFR,pre-trained weights,none published,n/a,2026-07-28,not obtainable,README documents --which_iter 200000 but names no source
+MambaOFR,scratch templates,points at RTN README,404 via RTN,2026-07-28,not obtainable,inherits RTN's dead link
+MgfrOFR,pre-trained weights,none published,n/a,2026-07-28,not obtainable,"README: pretrained weight links will be updated after the final camera-ready"
+DeepRemaster,remasternet.pth.tar,iizuka.cs.tsukuba.ac.jp,200 OK,2026-07-28,md5 1219f5830e4a7208b1c7ba2f089a16c8 verified,256796033 bytes; declared md5 matches

@@ -222,13 +222,18 @@ if [ -x "$PYTHON" ]; then
   # its own control --- it refuses to write a cell whose legacy column does not
   # reproduce the released per-clip file --- so the artefact existing at all
   # means that control passed.
-  for geo in e19_geometry_sensitivity.csv e18_geometry_sensitivity.csv; do
+  for geo in e19_geometry_sensitivity.csv e18_geometry_sensitivity.csv \
+             e19_resampler_sensitivity.csv; do
     if [ -s "$PAPER/data/$geo" ]; then
       pass "geometry sensitivity artefact $geo"
     else
       fail "missing or empty geometry sensitivity artefact: $geo"
     fi
   done
+  # The resampler table, unlike the scoring behind it, is pure arithmetic over a
+  # frozen CSV, so staleness is cheap to catch and belongs here.
+  run_check "resampler-sensitivity table matches its CSV" \
+    "$PYTHON" "$PAPER/scripts/make_resampler_table.py" --check
   run_check "strict E19 result revalidates against the archived 1.0.2 snapshot" \
     "$PYTHON" "$PAPER/scripts/e19_validate_strict.py" \
       --result-dir "$BASE/metricas/fair_eval/e19_prefix_vs_window_strict_v1" \

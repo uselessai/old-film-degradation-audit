@@ -76,12 +76,25 @@ arm certified before it was allowed to train. Mean paired delta
 | LPIPS | -0.0159 | -0.0433 … -0.0014 | lower |
 | DISTS | -0.0065 | -0.0212 … +0.0056 | lower |
 
-The pre-specified reading, fixed before any arm trained, is that a difference
-counts only if all three pairs agree in direction *and* the mean clears
-run-to-run variability. On the primary endpoint (LPIPS) the direction is
-consistent across all three pairs but the magnitude does not clear it, so the
-outcome is reported as **not resolvable at this sample size** — not as
-equivalence.
+What was fixed before any arm trained: the primary endpoint (LPIPS), the unit of
+replication (the paired run, not the clip), the execution order, and the
+exclusion rule. What was **not** fixed, and is therefore not applied, is a
+decision rule. The pre-registration states that the multi-seed range is context
+rather than a decision threshold, that no justified smallest effect of interest
+exists for this contrast, and that the pattern must not be converted into a
+significance, equivalence or binary effect/no-effect call.
+
+So the result is reported as it stands: on the primary endpoint,
+`correct_window` gave lower LPIPS in all three observed pairs, with heterogeneous
+magnitudes dominated by seed 424242. **No significance, equivalence or bound
+claim is made**, and none can be with three run-level pairs.
+
+> An earlier revision of this README, and of the article, applied a binary
+> resolved/unresolved rule and attributed it to the pre-registration. That rule
+> was written after the six runs finished and contradicts what the
+> pre-registration actually says. It has been removed. The correction is recorded
+> here rather than silently applied, because a project that audits the gap
+> between declared and executed protocols does not get to close its own quietly.
 
 The evaluation was run twice: a preliminary pass
 (`data/e19/`, retained as `e19_prefix_vs_window_preliminary_20260727` upstream)

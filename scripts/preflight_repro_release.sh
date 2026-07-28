@@ -255,6 +255,30 @@ if [ -s "$PAPER/elsarticle/articulo.pdf" ] && command -v pdftotext >/dev/null 2>
   fi
 fi
 
+# Both submission PDFs must carry no unresolved cross-reference.
+#
+# articulo_main.tex resolves its appendix references against articulo.aux
+# through xr-hyper. Building it without the integral PDF yields a 17-page file
+# that looks finished and prints "??" thirteen times --- and it is the file
+# uploaded as the main manuscript. articulo.tex now refuses to build in that
+# order at all, so this is the second layer: it also catches a stale articulo.aux,
+# which the build guard cannot see because the file exists.
+if command -v pdftotext >/dev/null 2>&1; then
+  for pdf in articulo.pdf articulo_main.pdf; do
+    path=$PAPER/elsarticle/$pdf
+    if [ ! -s "$path" ]; then
+      fail "missing submission PDF: $pdf"
+      continue
+    fi
+    marks=$(pdftotext "$path" - 2>/dev/null | grep -o '??' | wc -l || true)
+    if [ "${marks:-0}" -gt 0 ]; then
+      fail "$pdf prints $marks unresolved cross-reference(s); rebuild articulo.tex, then articulo_main.tex"
+    else
+      pass "$pdf resolves every cross-reference"
+    fi
+  done
+fi
+
 if [ "$MODE" = "--static" ]; then
   if [ "$failures" -eq 0 ]; then
     echo "[READY-STATIC] static release inputs passed."

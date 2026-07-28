@@ -215,6 +215,20 @@ if [ -x "$PYTHON" ]; then
     "$PYTHON" "$PAPER/scripts/check_highlights.py" --strict
   run_check "standalone graphical abstract matches the embedded one" \
     "$PYTHON" "$PAPER/scripts/make_graphical_abstract.py" --check
+  # The geometry sensitivity CSVs are the evidence for the strongest claim added
+  # in the final round. They are checked for presence and non-emptiness only:
+  # re-scoring 10,080 (E19) and 54,000 (E18) frame pairs is a GPU job of the
+  # order of an hour, which does not belong in a preflight. Each script carries
+  # its own control --- it refuses to write a cell whose legacy column does not
+  # reproduce the released per-clip file --- so the artefact existing at all
+  # means that control passed.
+  for geo in e19_geometry_sensitivity.csv e18_geometry_sensitivity.csv; do
+    if [ -s "$PAPER/data/$geo" ]; then
+      pass "geometry sensitivity artefact $geo"
+    else
+      fail "missing or empty geometry sensitivity artefact: $geo"
+    fi
+  done
   run_check "strict E19 result revalidates against the archived 1.0.2 snapshot" \
     "$PYTHON" "$PAPER/scripts/e19_validate_strict.py" \
       --result-dir "$BASE/metricas/fair_eval/e19_prefix_vs_window_strict_v1" \

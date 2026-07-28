@@ -1,0 +1,78 @@
+{
+  "external_driver": null,
+  "fair_testset": {
+    "GT": {
+      "clips": 20,
+      "frames": 1680,
+      "latest_ctime": 1780774978.879975,
+      "latest_mtime": 1780774978.879975,
+      "tree_sha256": "65ba85a49cf6845bbc0e54a04e836a8968b15e963c5da36cd9ec2993d4560589"
+    },
+    "LQ": {
+      "clips": 20,
+      "frames": 1680,
+      "latest_ctime": 1780774978.8819752,
+      "latest_mtime": 1780774978.8819752,
+      "tree_sha256": "087043f7452bf80e76b08eff0d0c6644361cec7654c67a95b8fdfc415f86ecf1"
+    }
+  },
+  "inference_logs": {
+    "logs": 6,
+    "test_videos_declared_per_log": 20
+  },
+  "inference_outputs": {
+    "frames_per_root": 1680,
+    "roots": 6,
+    "total_frames": 10080,
+    "total_videos": 0,
+    "videos_per_root": 0
+  },
+  "internal_driver": {
+    "full_reference_headings": 6,
+    "return_codes_zero": 6
+  },
+  "metric_interpretation_performed": false,
+  "provenance": {
+    "evaluation_generated_at": "2026-07-27T14:34:00-06:00",
+    "frozen_inputs_digest": "ade7755319d5e655f4a918718467aa947ee688c8a26fd1b1e044ae0592b903fc",
+    "input_hashes_unchanged_after_evaluation": true,
+    "path": "/home/laura/02ImproveData/metricas/fair_eval/e19_prefix_vs_window_strict_v1/e19_evaluation_provenance.json",
+    "preflight_generated_at": "2026-07-27T12:27:28-06:00",
+    "schema": "e19-strict-fullref-evaluation-v1",
+    "sha256": "779d5bd42344a9e2cbb5ea772cfb72ed38d7e99fc6bbc492d5c6f14e0b0ff70c"
+  },
+  "result_contract": "strict_fullref_v1",
+  "result_dir": "/home/laura/02ImproveData/metricas/fair_eval/e19_prefix_vs_window_strict_v1",
+  "result_manifest": {
+    "entries": 10113,
+    "exhaustive": true,
+    "path": "/home/laura/02ImproveData/metricas/fair_eval/e19_prefix_vs_window_strict_v1/SHA256SUMS",
+    "sha256": "722721d3c78963f80404db499f18efd7139acff34f992073bd7580989bd16052"
+  },
+  "schema": "e19-strict-validation-v2",
+  "status": "PASS",
+  "tables": {
+    "cell_rows": 24,
+    "clip_to_cell_to_paired_arithmetic": true,
+    "comparison_rows": 6,
+    "paired_rows": 12,
+    "per_cell_files": 6,
+    "per_cell_rows_each": 20,
+    "per_frame": {
+      "files": 6,
+      "finite_metrics_per_row": 4,
+      "frame_to_clip_arithmetic": true,
+      "rows_each": 1680,
+      "runtime_sidecars": 6,
+      "total_rows": 10080
+    },
+    "strict_crossarch": {
+      "fair_pre_post_identical": true,
+      "path": "/home/laura/02ImproveData/metricas/fair_eval/e19_prefix_vs_window_strict_v1/strict_crossarch_provenance.json",
+      "runtime_flags_consistent": true,
+      "sha256": "e978235ef02361ab7df959ca3d0c52d6d803c5758015cf0f222fd532133a706e"
+    },
+    "summary_rows": 4
+  },
+  "validated_at": "2026-07-27T18:18:59-06:00"
+}

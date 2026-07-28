@@ -1,0 +1,37 @@
+{
+  "schema": "fair-testset-v1",
+  "root": "/home/laura/02ImproveData/dataset/fair_testset",
+  "tree_digest_algorithm": "sha256(concat(sorted(relative_posix_path || sha256_file_hex)))",
+  "clip_frames": {
+    "000": 100,
+    "001": 100,
+    "002": 100,
+    "003": 100,
+    "004": 100,
+    "005": 100,
+    "006": 100,
+    "007": 100,
+    "008": 100,
+    "009": 100,
+    "010": 100,
+    "011": 100,
+    "012": 60,
+    "013": 60,
+    "014": 60,
+    "015": 60,
+    "016": 60,
+    "017": 60,
+    "018": 60,
+    "019": 60
+  },
+  "n_clips": 20,
+  "n_frames_per_split": 1680,
+  "geometry": {
+    "width": 320,
+    "height": 180,
+    "channels": 3,
+    "dtype": "uint8"
+  },
+  "gt_tree_sha256": "65ba85a49cf6845bbc0e54a04e836a8968b15e963c5da36cd9ec2993d4560589",
+  "lq_tree_sha256": "087043f7452bf80e76b08eff0d0c6644361cec7654c67a95b8fdfc415f86ecf1"
+}

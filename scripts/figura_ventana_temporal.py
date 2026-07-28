@@ -29,6 +29,7 @@ PROTOCOL = Path("/home/laura/02ImproveData/paper/treatment_identity")
 REPOS = Path("/home/laura/codigosgithubactuales")
 BANK = "/home/laura/02ImproveData/zMambaOFR/noise_data"
 N_FRAMES, N_PROBE, NUM_FRAME = 32, 8, 5
+SEED = 0          # the seed the temporal_window gate probes with
 
 # (label, repo directory, channels) --- one that repaired the defect, two that did not
 PIPELINES = [
@@ -42,7 +43,7 @@ def observed(repo: Path, channels: int) -> list[tuple[int, ...]]:
     """Frame indices delivered for each of N_PROBE successive dataset entries."""
     sys.path.insert(0, str(PROTOCOL))
     from adapters.vp_code import VPCodeAdapter
-    from treatment_identity import fixtures as fx
+    from treatment_identity import fixtures as fx, seed_all
     from treatment_identity.adapter import LoaderSpec
 
     ad = VPCodeAdapter(repo.name, repo, texture_bank=BANK, channels=channels)
@@ -50,7 +51,10 @@ def observed(repo: Path, channels: int) -> list[tuple[int, ...]]:
     fx.make_pair(work, gt_kind="index", lq_kind="index", n_frames=N_FRAMES)
     loader = ad.build(LoaderSpec(gt_root=work / "GT", lq_root=work / "LQ",
                                  use_precomputed_lq=True, num_frames=NUM_FRAME,
-                                 seed=0, train=True))
+                                 seed=SEED, train=True))
+    # Same seed the gate uses, applied at the same point, so the figure and the
+    # certificate cannot disagree. They did, before this line existed.
+    seed_all(SEED)
     rows = []
     for i in range(N_PROBE):
         s = ad.sample(loader, i)
@@ -63,6 +67,10 @@ def observed(repo: Path, channels: int) -> list[tuple[int, ...]]:
 def draw(data: dict[str, list[tuple[int, ...]]], out: Path) -> None:
     import matplotlib
     matplotlib.use("Agg")
+    # Embed real outlines rather than Type 3 bitmaps: Elsevier production
+    # rejects Type 3, and selectable text survives the print pipeline.
+    matplotlib.rcParams["pdf.fonttype"] = 42
+    matplotlib.rcParams["ps.fonttype"] = 42
     import matplotlib.pyplot as plt
     from matplotlib.colors import Normalize
 
@@ -79,7 +87,12 @@ def draw(data: dict[str, list[tuple[int, ...]]], out: Path) -> None:
                 ax.text(c, r, str(v), ha="center", va="center", fontsize=7,
                         color="white" if norm(v) < 0.6 else "black")
         reach = len({v for row in rows for v in row})
-        ax.set_title(f"{name}\n{reach}/{N_FRAMES} frames reachable",
+        # When every entry returned the same window, no further probe can widen
+        # the set and the count is exact; otherwise it is what these eight
+        # probes reached at this seed, which is a lower bound.
+        exact = len(set(rows)) == 1
+        qual = "reachable" if exact else f"reached in {N_PROBE} probes"
+        ax.set_title(f"{name}\n{reach}/{N_FRAMES} frames {qual}",
                      fontsize=9, pad=6)
         ax.set_xlabel("position in the requested window", fontsize=8)
         ax.set_xticks(range(NUM_FRAME))

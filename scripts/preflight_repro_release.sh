@@ -71,22 +71,34 @@ for path in \
   require_file "$path"
 done
 
+# One source of truth: supplementary.tex and articulo_completo.tex were merged
+# into articulo.tex and retired to archivo_v2_20260726/fuentes_obsoletas/ (see
+# elsarticle/FUENTES.md). Requiring them made this preflight fail for the
+# absence of files whose absence is correct.
 echo "== Manuscript =="
 for path in \
   "$PAPER/elsarticle/articulo.tex" \
   "$PAPER/elsarticle/articulo.pdf" \
-  "$PAPER/elsarticle/supplementary.tex" \
-  "$PAPER/elsarticle/supplementary.pdf" \
-  "$PAPER/elsarticle/articulo_completo.tex" \
-  "$PAPER/elsarticle/articulo_completo.pdf" \
-  "$PAPER/elsarticle/graphical_abstract.tex" \
-  "$PAPER/elsarticle/graphical_abstract.pdf" \
-  "$PAPER/elsarticle/highlights.txt" \
+  "$PAPER/elsarticle/FUENTES.md" \
   "$PAPER/elsarticle/refs.bib"; do
   require_file "$path"
 done
+for path in \
+  "$PAPER/elsarticle/supplementary.tex" \
+  "$PAPER/elsarticle/articulo_completo.tex"; do
+  if [ -e "$path" ]; then
+    fail "retired source is back in the build directory: $path"
+  else
+    pass "retired source absent: $(basename "$path")"
+  fi
+done
+if grep -aq "TODO" "$PAPER/elsarticle/articulo.tex"; then
+  fail "articulo.tex still contains a TODO (the version DOI is the usual one)"
+else
+  pass "no TODO in the manuscript source"
+fi
 
-echo "== treatment_identity 1.0.2 =="
+echo "== treatment_identity 1.1.0 =="
 for path in \
   "$PAPER/treatment_identity/pyproject.toml" \
   "$PAPER/treatment_identity/LICENSE" \
@@ -95,7 +107,7 @@ for path in \
   "$PAPER/treatment_identity/tests/test_certificate.py" \
   "$PAPER/treatment_identity/tests/test_wheel_install.sh" \
   "$PAPER/treatment_identity/treatment_identity/_version.py" \
-  "$PAPER/treatment_identity/treatment_identity/schemas/treatment-certificate-1.0.schema.json"; do
+  "$PAPER/treatment_identity/treatment_identity/schemas/treatment-certificate-1.1.schema.json"; do
   require_file "$path"
 done
 certificate_count=$(find "$PAPER/treatment_identity/examples" -type f -name '*.json' | wc -l)
@@ -104,11 +116,17 @@ if [ "$certificate_count" -eq 9 ]; then
 else
   fail "expected 9 example certificates, found $certificate_count"
 fi
-if grep -Eq '__version__[[:space:]]*=[[:space:]]*[\"'\'']1\.0\.2[\"'\'']' \
+if grep -Eq '__version__[[:space:]]*=[[:space:]]*[\"'\'']1\.1\.0[\"'\'']' \
      "$PAPER/treatment_identity/treatment_identity/_version.py"; then
-  pass "package version 1.0.2"
+  pass "package version 1.1.0"
 else
-  fail "treatment_identity source version is not 1.0.2"
+  fail "treatment_identity source version is not 1.1.0"
+fi
+if grep -q 'treatment-certificate/1\.1' \
+     "$PAPER/treatment_identity/treatment_identity/certificate.py"; then
+  pass "certificate schema 1.1"
+else
+  fail "certificate schema is not 1.1"
 fi
 
 echo "== Audited repositories =="
@@ -135,6 +153,89 @@ if grep -Eq 'TODO_confirmar_item|TODO_archivo_fuente_no_conservado|TODO_timecode
   fail "archival provenance still contains explicit TODO fields"
 else
   pass "archival provenance has no TODO fields"
+fi
+
+# == Authoritative regeneration and validation chain ==
+#
+# This block exists because an earlier preflight printed a single failure and
+# would have printed READY the moment that failure was fixed --- while never
+# running the checkers that catch the defects this article is about. It listed
+# files. It did not verify that the numbers in those files are the numbers the
+# manuscript prints, nor that the historical result still validates. A release
+# gate that green-lights on file existence is exactly the class of instrument
+# the article warns about, so the gate now runs the checkers themselves.
+#
+# CPU only, seconds, no CUDA, no training, no evaluation.
+run_check() {
+  local label=$1
+  shift
+  if "$@" >/dev/null 2>&1; then
+    pass "$label"
+  else
+    fail "$label (rerun without --quiet to see why: $*)"
+  fi
+}
+
+# A checker that must FAIL. Without this the snapshot check proves nothing: a
+# validator that accepted everything would pass the line above too.
+run_check_expect_failure() {
+  local label=$1
+  shift
+  if "$@" >/dev/null 2>&1; then
+    fail "$label -- it succeeded, so it is not discriminating"
+  else
+    pass "$label"
+  fi
+}
+
+echo "== Authoritative regeneration and validation chain =="
+if [ -x "$PYTHON" ]; then
+  run_check "E18 macros regenerate from the frozen CSV" \
+    "$PYTHON" "$PAPER/scripts/make_noisefloor_table.py" --check
+  run_check "E19 table is current and each column matches its seed label" \
+    "$PYTHON" "$PAPER/scripts/make_e19_table.py" --check
+  run_check "highlights file matches the embedded highlights, all within 85 characters" \
+    "$PYTHON" "$PAPER/scripts/check_highlights.py" --strict
+  run_check "standalone graphical abstract matches the embedded one" \
+    "$PYTHON" "$PAPER/scripts/make_graphical_abstract.py" --check
+  run_check "strict E19 result revalidates against the archived 1.0.2 snapshot" \
+    "$PYTHON" "$PAPER/scripts/e19_validate_strict.py" \
+      --result-dir "$BASE/metricas/fair_eval/e19_prefix_vs_window_strict_v1" \
+      --snapshot-root "$PAPER/archive/e19_protocol_snapshot_1.0.2"
+  run_check_expect_failure \
+    "strict validator still refuses the current 1.1.0 tree as frozen input" \
+    "$PYTHON" "$PAPER/scripts/e19_validate_strict.py" \
+      --result-dir "$BASE/metricas/fair_eval/e19_prefix_vs_window_strict_v1"
+  run_check "protocol self-test discriminates injected failures" \
+    "$PYTHON" "$PAPER/treatment_identity/selftest.py"
+  # Run from inside the package: unittest discovery resolves imports against
+  # the working directory, and from the repository root the package is not on
+  # the path. The audit hit this and correctly read it as a harness artefact
+  # rather than a broken package.
+  run_check "protocol unit tests" \
+    env -C "$PAPER/treatment_identity" "$PYTHON" -m unittest discover -s tests
+else
+  fail "Python interpreter unavailable: none of the authoritative checks ran"
+fi
+
+if grep -Fq 'TODO' "$PAPER/elsarticle/generated_e19.tex" 2>/dev/null; then
+  fail "generated_e19.tex contains a TODO"
+else
+  pass "no TODO in generated_e19.tex"
+fi
+
+# Any TODO reaching the typeset page is a release blocker, whatever it is about.
+# The count is taken into a variable rather than piped into `grep -q`: under
+# `set -o pipefail`, grep -q exits at the first match, pdftotext dies of SIGPIPE,
+# and the pipeline reports failure --- so the check silently passed on a PDF
+# that did print the placeholder. Found by the check disagreeing with grep.
+if [ -s "$PAPER/elsarticle/articulo.pdf" ] && command -v pdftotext >/dev/null 2>&1; then
+  pdf_todos=$(pdftotext "$PAPER/elsarticle/articulo.pdf" - 2>/dev/null | grep -c 'TODO' || true)
+  if [ "${pdf_todos:-0}" -gt 0 ]; then
+    fail "the typeset PDF still prints $pdf_todos TODO placeholder(s)"
+  else
+    pass "the typeset PDF prints no TODO placeholder"
+  fi
 fi
 
 if [ "$MODE" = "--static" ]; then

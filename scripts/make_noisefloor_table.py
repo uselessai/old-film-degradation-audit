@@ -30,7 +30,11 @@ PAPER = Path(__file__).resolve().parents[1]
 SEEDS_CSV = PAPER / "data" / "AL_matriz_semillas.csv"
 MATRIX_CSV = PAPER / "data" / "AL_matriz_semillas.csv"
 TEX = PAPER / "elsarticle" / "articulo.tex"
-SUPPLEMENT = PAPER / "elsarticle" / "supplementary.tex"
+# The supplement is no longer a separate source: it was merged into
+# articulo.tex (see elsarticle/FUENTES.md). The checker used to read it and
+# died with FileNotFoundError, so "the table is covered by a reproducible
+# check" stopped being true without anything reporting it.
+SUPPLEMENT = None
 METRICS = ("PSNR", "SSIM", "LPIPS", "DISTS")
 EXPECTED_ARCHITECTURES = ("rrtn", "rtn", "mamba")
 EXPECTED_COLUMNS = ("RRTN", "RTN", "MAMBA")
@@ -275,7 +279,13 @@ def macros(b: dict) -> str:
     L += [
         rf"\newcommand{{\nfWorstCell}}{{{warch.upper()}~$\times$~{wcol}}}",
         rf"\newcommand{{\nfWorstSpread}}{{{spread:.2f}}}",
-        rf"\newcommand{{\nfWorstValues}}{{{', '.join(f'{wvals[k]:.2f}' for k in sorted(wvals))}}}",
+        # Ordered by EXPECTED_SEEDS, not by sorted(): the seeds are strings, so
+        # sorted() gives 2021, 424242, 7 while \nfSeedList declares
+        # 2021, 7, 424242. Nothing labels these three values individually, so
+        # the mismatch changed no claim --- but it is the same defect that put
+        # two columns of the E19 table under each other's seed, and one
+        # unlabelled sequence is not a reason to keep the pattern.
+        rf"\newcommand{{\nfWorstValues}}{{{', '.join(f'{wvals[k]:.2f}' for k in EXPECTED_SEEDS)}}}",
     ]
 
     sv = b["sensitivity_to_confounded_cell"]
@@ -320,7 +330,6 @@ def check_synced(b: dict) -> list[str]:
         errors.append(
             f"tab:noisefloor in {TEX} is not macro-driven or is out of sync")
 
-    supplement = SUPPLEMENT.read_text()
     required = {
         TEX: (
             r"\input{generated_numbers}",
@@ -330,15 +339,14 @@ def check_synced(b: dict) -> list[str]:
             r"\sensOtherMaxAbs",
             r"\nfSignKept/\nfSignTotal",
         ),
-        SUPPLEMENT: (
-            r"\input{generated_numbers}",
-            r"\nfRuns{} cell--seed",
-            r"\nfMetricMeans{} metric means",
-            r"\nfSignKept{} of \nfSignTotal{}",
-            r"\nfSourceSHA",
-        ),
     }
-    contents = {TEX: tex, SUPPLEMENT: supplement}
+    # One source now, so the supplement's former requirements move here: the
+    # appendix text lives in the same file and must still quote the macros.
+    required[TEX] = required[TEX] + (
+        r"\nfSignKept{} of \nfSignTotal{}",
+        r"\nfSourceSHA",
+    )
+    contents = {TEX: tex}
     for path, snippets in required.items():
         for snippet in snippets:
             if snippet not in contents[path]:
@@ -352,13 +360,13 @@ def check_synced(b: dict) -> list[str]:
             "108 metric means",
             "by 0.078\\,dB",
         ),
-        SUPPLEMENT: (
-            "45 of 72 preserve",
-            "27 reverse it",
-            "all 27 cell--seed",
-            "the 108 metric means from 9 cells",
-        ),
     }
+    stale_literals[TEX] = stale_literals[TEX] + (
+        "45 of 72 preserve",
+        "27 reverse it",
+        "all 27 cell--seed",
+        "the 108 metric means from 9 cells",
+    )
     for path, literals in stale_literals.items():
         for literal in literals:
             if literal in contents[path]:

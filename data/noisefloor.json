@@ -3,10 +3,14 @@
   "source_sha256": "b04d3c1d331aef7e8ac9b1e6a76938f205fb0eca5099a52b4b459d3ed47aed27",
   "seeds": [
     "2021",
-    "424242",
-    "7"
+    "7",
+    "424242"
   ],
   "cells_evaluated": 9,
+  "runs_evaluated": 27,
+  "metric_means": 108,
+  "metrics_evaluated": 4,
+  "clips_per_mean": 20,
   "cells_with_two_or_more_seeds": 9,
   "sensitivity_to_confounded_cell": {
     "cell": [

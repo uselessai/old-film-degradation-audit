@@ -1,0 +1,62 @@
+{
+  "external_driver": null,
+  "fair_testset": {
+    "GT": {
+      "clips": 20,
+      "frames": 1680,
+      "latest_ctime": 1780774978.879975,
+      "latest_mtime": 1780774978.879975,
+      "tree_sha256": "65ba85a49cf6845bbc0e54a04e836a8968b15e963c5da36cd9ec2993d4560589"
+    },
+    "LQ": {
+      "clips": 20,
+      "frames": 1680,
+      "latest_ctime": 1780774978.8819752,
+      "latest_mtime": 1780774978.8819752,
+      "tree_sha256": "087043f7452bf80e76b08eff0d0c6644361cec7654c67a95b8fdfc415f86ecf1"
+    }
+  },
+  "inference_logs": {
+    "logs": 6,
+    "test_videos_declared_per_log": 20
+  },
+  "inference_outputs": {
+    "frames_per_root": 1680,
+    "roots": 6,
+    "total_frames": 10080,
+    "total_videos": 120,
+    "videos_per_root": 20
+  },
+  "internal_driver": {
+    "full_reference_headings": 6,
+    "return_codes_zero": 6
+  },
+  "metric_interpretation_performed": false,
+  "provenance": {
+    "evaluation_generated_at": "2026-07-27T08:59:35-06:00",
+    "frozen_inputs_digest": "5c35cf6b700bd788f453b0810af69f04b068811a0082f0a482d89e5a914f2b87",
+    "input_hashes_unchanged_after_evaluation": true,
+    "path": "/home/laura/02ImproveData/metricas/fair_eval/e19_prefix_vs_window_preliminary_20260727/e19_evaluation_provenance.json",
+    "preflight_generated_at": "2026-07-27T06:52:59-06:00",
+    "schema": "e19-evaluation-v1",
+    "sha256": "ad1700491b4c56fdb41a046c272127453335b7bf89966444ec5e3d3e8292227d"
+  },
+  "result_dir": "/home/laura/02ImproveData/metricas/fair_eval/e19_prefix_vs_window_preliminary_20260727",
+  "result_manifest": {
+    "entries": 10220,
+    "exhaustive": true,
+    "path": "/home/laura/02ImproveData/metricas/fair_eval/e19_prefix_vs_window_preliminary_20260727/SHA256SUMS",
+    "sha256": "3ece1c1f3101d2821a9b0d4b6a3c2b9f7100396886d676d1691c5400822c7792"
+  },
+  "schema": "e19-strict-validation-v1",
+  "status": "PASS",
+  "tables": {
+    "cell_rows": 24,
+    "comparison_rows": 6,
+    "paired_rows": 12,
+    "per_cell_files": 6,
+    "per_cell_rows_each": 20,
+    "summary_rows": 4
+  },
+  "validated_at": "2026-07-27T09:31:21-06:00"
+}

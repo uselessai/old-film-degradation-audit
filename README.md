@@ -23,6 +23,9 @@ read.
 | `scripts/` | The campaign launchers and the analysis that turns their output into the tables in the article |
 | `configs/` | Resolved training configurations, kept as the record of each arm |
 | `docs/` | Notes on reproduction and on what is and is not included here |
+| `archive/e19_protocol_snapshot_1.0.2/` | The complete source tree of the protocol version that certified E19, all 29 files with digests — the instrument changed afterwards, and both states are kept |
+| `archive/superseded/` | Code that was replaced, with the reason. Nothing is deleted; nothing here should be run |
+| `archive/withdrawn_analyses/` | Analyses withdrawn after the treatment audit, indexed with the reason each fails |
 
 ## What the scripts do
 
@@ -38,6 +41,23 @@ read.
 - `make_noisefloor_table.py` — regenerates the run-to-run variability table, and
   the LaTeX macros the manuscript quotes, from the frozen CSV. The manuscript
   cannot disagree with the data file, because both come from here.
+- `make_e19_table.py` — regenerates the E19 table and every E19 figure the
+  article quotes. `--check` does two things, and the second exists because the
+  first was not enough: it compares the generated file against what the script
+  would emit now, then re-parses that file and verifies each printed cell against
+  the CSV *under the label its own header carries*. An earlier version ordered
+  columns with `sorted()` over seeds read as strings, so columns two and three
+  carried each other's seed for a full revision while the staleness check
+  reported the file as current. A generator agreeing with itself is not evidence.
+- `e19_validate_strict.py` — revalidates the released strict result against the
+  files its provenance record froze. `--snapshot-root archive/e19_protocol_snapshot_1.0.2`
+  points it at the historical protocol; without that flag it reads the current
+  tree and correctly refuses, because those are not the bytes that produced the
+  result.
+- `check_highlights.py`, `make_graphical_abstract.py` — keep the separately
+  submitted deliverables from drifting away from the manuscript.
+- `preflight_repro_release.sh` — the release gate. It runs every checker above,
+  including one that must *fail*, and reports READY only if all of them agree.
 - `chain_e18_close_then_e19.sh` — waits for the GPU, closes the matrix campaign,
   refuses to continue if fewer than 27 cells are present, then starts the paired
   experiment.
@@ -48,10 +68,19 @@ The measurements here can be re-derived without a GPU: `make_noisefloor_table.py
 recomputes every figure in the manuscript's variability table from
 `data/AL_matriz_semillas.csv`, whose SHA-256 is recorded alongside it.
 
+`make_e19_table.py` regenerates the article's E19 macros from `data/e19/`, in a
+fresh clone, with no configuration: the digest it prints is the one the
+manuscript's generated file records.
+
 Re-running the trainings needs the source datasets, which are not redistributed
-here — see `LICENSE-DATA`. `data/AM_procedencia_peliculas.csv` records the
-provenance of every archival clip so that the evaluation set can be rebuilt from
-its original sources.
+here — see `LICENSE-DATA`. `data/AM_procedencia_peliculas.csv` and
+`data/AM_clip_provenance.csv` record, for every archival clip, the Internet
+Archive item, the SHA-256 of the source video as downloaded, the start offset and
+the basis of that offset. That is enough to identify what each clip came from and
+to verify that you hold the same source file. It is **not** enough for
+byte-identical reconstruction, which would also need the exact frame rate,
+interval end, extraction command and resampling recipe. We state the weaker
+property because it is the one the released metadata supports.
 
 To audit the repositories themselves, install
 [treatment-identity](https://github.com/uselessai/treatment-identity) and run its
@@ -76,25 +105,40 @@ arm certified before it was allowed to train. Mean paired delta
 | LPIPS | -0.0159 | -0.0433 … -0.0014 | lower |
 | DISTS | -0.0065 | -0.0212 … +0.0056 | lower |
 
-What was fixed before any arm trained: the primary endpoint (LPIPS), the unit of
-replication (the paired run, not the clip), the execution order, and the
-exclusion rule. What was **not** fixed, and is therefore not applied, is a
-decision rule. The pre-registration states that the multi-seed range is context
-rather than a decision threshold, that no justified smallest effect of interest
-exists for this contrast, and that the pattern must not be converted into a
-significance, equivalence or binary effect/no-effect call.
+What is provably fixed before any reported arm trained, because it is written
+into `e19_prefix_vs_window.py` and the six generated configurations: the two
+arms, the three paired seeds, the alternating execution order, and the frozen
+bank both arms consume. What is **not** in those files: the primary endpoint, the
+unit of replication and the exclusion rule. Those were our intent and we hold no
+dated artefact that puts them before the first reported run, so we do not call
+this a pre-registration or claim that standing for them. The analysis is a
+retrospective descriptive closeout.
+
+No decision rule is applied. The multi-seed range is context rather than a
+threshold, no justified smallest effect of interest exists for this contrast, and
+the pattern is not converted into a significance, equivalence or binary
+effect/no-effect call.
 
 So the result is reported as it stands: on the primary endpoint,
 `correct_window` gave lower LPIPS in all three observed pairs, with heterogeneous
 magnitudes dominated by seed 424242. **No significance, equivalence or bound
 claim is made**, and none can be with three run-level pairs.
 
+> Two corrections are recorded here rather than silently applied, because a
+> project that audits the gap between declared and executed protocols does not get
+> to close its own quietly.
+>
 > An earlier revision of this README, and of the article, applied a binary
-> resolved/unresolved rule and attributed it to the pre-registration. That rule
-> was written after the six runs finished and contradicts what the
-> pre-registration actually says. It has been removed. The correction is recorded
-> here rather than silently applied, because a project that audits the gap
-> between declared and executed protocols does not get to close its own quietly.
+> resolved/unresolved rule and described it as prior. It was written after the six
+> runs finished. It has been removed and the code that carried it is in
+> `archive/superseded/`.
+>
+> An earlier revision also reported the per-seed values under the wrong seed
+> labels, and one sentence named seed 7 as the dominant observation. The dominant
+> seed is 424242, at roughly 91% of the favourable LPIPS sum. Means, medians,
+> standard deviations and sign counts are invariant to column order and were never
+> affected — which is exactly why it survived. `make_e19_table.py --check` now
+> catches it.
 
 The evaluation was run twice: a preliminary pass
 (`data/e19/`, retained as `e19_prefix_vs_window_preliminary_20260727` upstream)

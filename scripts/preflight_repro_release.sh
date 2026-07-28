@@ -165,7 +165,10 @@ done
 require_file "$PAPER/data/e19_manifests/gt.json"
 require_file "$PAPER/data/e19_manifests/lq.json"
 
-e19_out=$BASE/metricas/fair_eval/e19_prefix_vs_window
+# The strict pass is authoritative: it verifies the weights each arm loaded.
+# The earlier non-strict directory was renamed _preliminary_ and must not be
+# what a release check validates.
+e19_out=$BASE/metricas/fair_eval/e19_prefix_vs_window_strict_v1
 for path in \
   "$e19_out/e19_cell_means.csv" \
   "$e19_out/e19_paired_deltas_by_seed.csv" \

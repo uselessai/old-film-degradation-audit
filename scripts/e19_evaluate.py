@@ -41,9 +41,11 @@ import argparse
 import copy
 import csv
 import hashlib
+import importlib.metadata
 import json
 import math
 import os
+import platform
 import shlex
 import statistics
 import subprocess
@@ -75,11 +77,19 @@ DATA_LQ = ROOT / "cross_train_data_20260520_142038" / "rtn" / "LQ" / "train"
 MANIFEST_DIR = PAPER / "data" / "e19_manifests"
 CERTIFICATE_DIR = PAPER / "data" / "e19_certificates"
 DEFAULT_OUT = ROOT / "metricas" / "fair_eval" / "e19_prefix_vs_window"
+STRICT_DEFAULT_OUT = (
+    ROOT / "metricas" / "fair_eval" / "e19_prefix_vs_window_strict_v1"
+)
+FAIR_ROOT = ROOT / "dataset" / "fair_testset"
+FAIR_GT = FAIR_ROOT / "GT"
+FAIR_LQ = FAIR_ROOT / "LQ"
+FAIR_MANIFEST = PAPER / "data" / "e19_fair_testset_v1.json"
 
 SEEDS = (2021, 7, 424242)
 METRICS = ("PSNR", "SSIM", "LPIPS", "DISTS")
 HIGHER_IS_BETTER = {"PSNR": True, "SSIM": True, "LPIPS": False, "DISTS": False}
 EXPECTED_CLIPS = 20
+EXPECTED_FRAMES = 1680
 TARGET_ITERATION = 20_000
 COMPLETION_MARKER = "Reached target iteration 20000. Stopping training."
 
@@ -121,6 +131,27 @@ CODE_PATHS: tuple[Path, ...] = (
     PAPER / "treatment_identity" / "adapters" / "vp_code.py",
     PAPER / "treatment_identity" / "treatment_identity" / "checks.py",
 )
+
+STRICT_RUNTIME_ASSETS: tuple[Path, ...] = (
+    RTN / "pretrained_models" / "raft-sintel.pth",
+    Path("/home/laura/.cache/torch/hub/checkpoints/alexnet-owt-7be5be79.pth"),
+    Path("/home/laura/.cache/torch/hub/checkpoints/dists_weights.pt"),
+    Path("/home/laura/.cache/torch/hub/checkpoints/vgg16-397923af.pth"),
+    Path(
+        "/home/laura/miniconda3/envs/rrtn/lib/python3.10/site-packages/"
+        "lpips/weights/v0.1/alex.pth"
+    ),
+    PYTHON,
+)
+
+
+def strict_code_paths() -> tuple[Path, ...]:
+    """Return the local source closure frozen for strict RTN inference/metrics."""
+    paths = set(CODE_PATHS)
+    vp_code = RTN / "VP_code"
+    if vp_code.is_dir():
+        paths.update(vp_code.rglob("*.py"))
+    return tuple(sorted(paths, key=lambda path: str(path.resolve())))
 
 
 @dataclass(frozen=True)
@@ -233,6 +264,158 @@ def current_tree_manifest(root: Path) -> dict[str, Any]:
         "root": str(root.resolve()),
         "n_files": entries,
         "manifest_sha256": digest.hexdigest(),
+    }
+
+
+def strict_fair_snapshot(errors: list[str]) -> dict[str, Any] | None:
+    manifest = read_json(FAIR_MANIFEST, errors, "strict fair-testset manifest")
+    if not isinstance(manifest, dict):
+        return None
+    if manifest.get("schema") != "fair-testset-v1":
+        errors.append(
+            f"strict fair manifest schema={manifest.get('schema')!r}, "
+            "expected 'fair-testset-v1'"
+        )
+        return None
+    clip_frames = manifest.get("clip_frames")
+    expected_clip_frames = {
+        f"{index:03d}": 100 if index < 12 else 60 for index in range(20)
+    }
+    if clip_frames != expected_clip_frames:
+        errors.append(
+            "strict fair manifest clip_frames does not encode "
+            "000-011 x100 and 012-019 x60"
+        )
+    if manifest.get("n_frames_per_split") != EXPECTED_FRAMES:
+        errors.append(
+            f"strict fair manifest n_frames_per_split="
+            f"{manifest.get('n_frames_per_split')!r}, expected {EXPECTED_FRAMES}"
+        )
+    if manifest.get("geometry") != {
+        "width": 320,
+        "height": 180,
+        "channels": 3,
+        "dtype": "uint8",
+    }:
+        errors.append("strict fair manifest geometry is not RGB uint8 320x180")
+
+    splits: dict[str, dict[str, Any]] = {}
+    for label, root in (("gt", FAIR_GT), ("lq", FAIR_LQ)):
+        if not root.is_dir() or root.is_symlink():
+            errors.append(f"invalid strict fair {label.upper()} root: {root}")
+            continue
+        current = current_tree_manifest(root)
+        expected_digest = manifest.get(f"{label}_tree_sha256")
+        if current["n_files"] != EXPECTED_FRAMES:
+            errors.append(
+                f"strict fair {label.upper()} has {current['n_files']} files, "
+                f"expected {EXPECTED_FRAMES}"
+            )
+        if current["manifest_sha256"] != expected_digest:
+            errors.append(
+                f"strict fair {label.upper()} tree hash changed: "
+                f"{current['manifest_sha256']} != {expected_digest}"
+            )
+        splits[label] = current
+    return {
+        "manifest": file_record(FAIR_MANIFEST),
+        "splits": splits,
+        "expected_clips": EXPECTED_CLIPS,
+        "expected_frames_per_split": EXPECTED_FRAMES,
+    }
+
+
+def distribution_content_record(name: str, errors: list[str]) -> dict[str, Any] | None:
+    """Hash every installed file declared by one Python distribution."""
+    try:
+        distribution = importlib.metadata.distribution(name)
+    except importlib.metadata.PackageNotFoundError:
+        errors.append(f"strict environment distribution missing: {name}")
+        return None
+    digest = hashlib.sha256()
+    n_files = 0
+    n_bytes = 0
+    for relative in sorted(
+        distribution.files or (), key=lambda item: str(item)
+    ):
+        path = Path(distribution.locate_file(relative))
+        if not path.is_file():
+            continue
+        item_hash = sha256_file(path)
+        digest.update(str(relative).encode("utf-8"))
+        digest.update(item_hash.encode("ascii"))
+        stat = path.stat()
+        n_files += 1
+        n_bytes += stat.st_size
+    if n_files == 0:
+        errors.append(f"strict distribution {name} contains no hashable files")
+        return None
+    return {
+        "name": name,
+        "version": distribution.version,
+        "n_files": n_files,
+        "n_bytes": n_bytes,
+        "content_sha256": digest.hexdigest(),
+    }
+
+
+def strict_environment_snapshot(errors: list[str]) -> dict[str, Any]:
+    distributions = {}
+    for name in (
+        "torch",
+        "torchvision",
+        "opencv-python",
+        "numpy",
+        "scikit-image",
+        "lpips",
+        "piq",
+        "Pillow",
+        "PyYAML",
+        "scipy",
+    ):
+        distributions[name] = distribution_content_record(name, errors)
+    try:
+        freeze = subprocess.run(
+            [str(PYTHON), "-m", "pip", "freeze", "--all"],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        errors.append(f"cannot capture strict pip environment: {exc}")
+        freeze_lines: list[str] = []
+        freeze_rc = None
+    else:
+        freeze_rc = freeze.returncode
+        freeze_lines = sorted(
+            line.strip() for line in freeze.stdout.splitlines() if line.strip()
+        )
+        if freeze.returncode != 0:
+            errors.append(
+                "strict pip freeze failed: "
+                + (freeze.stderr or freeze.stdout).strip()
+            )
+    relevant_environment = {
+        key: os.environ.get(key)
+        for key in (
+            "CUDA_VISIBLE_DEVICES",
+            "RTN_FRAME_INDEX",
+            "RTN_PRECOMPUTED_LQ",
+            "MKL_THREADING_LAYER",
+            "OMP_NUM_THREADS",
+            "PYTHONHASHSEED",
+        )
+    }
+    return {
+        "python_version": sys.version,
+        "python_executable": file_record(PYTHON) if PYTHON.is_file() else None,
+        "platform": platform.platform(),
+        "machine": platform.machine(),
+        "distributions": distributions,
+        "pip_freeze": freeze_lines,
+        "pip_freeze_rc": freeze_rc,
+        "environment_allowlist": relevant_environment,
     }
 
 
@@ -564,7 +747,7 @@ def git_snapshot(repo: Path) -> dict[str, Any]:
     }
 
 
-def evaluation_command(out_dir: Path) -> list[str]:
+def evaluation_command(out_dir: Path, *, strict_fullref: bool = False) -> list[str]:
     command = [
         str(PYTHON),
         str(FAIR_EVALUATOR),
@@ -580,15 +763,37 @@ def evaluation_command(out_dir: Path) -> list[str]:
     command.extend(
         f"rtn:{spec.label}:{spec.experiment.resolve()}" for spec in RUNS
     )
+    if strict_fullref:
+        command.extend(
+            [
+                "--strict-fullref",
+                "--fair-manifest",
+                str(FAIR_MANIFEST.resolve()),
+                "--expected-labels",
+                ",".join(spec.label for spec in RUNS),
+                "--testset",
+                str(FAIR_ROOT.resolve()),
+                "--device",
+                "cuda",
+                "--eval-frames",
+                "0",
+            ]
+        )
     return command
 
 
-def printable_evaluation_command(out_dir: Path) -> str:
+def printable_evaluation_command(
+    out_dir: Path, *, strict_fullref: bool = False
+) -> str:
     env = "RTN_FRAME_INDEX=correct_window RTN_PRECOMPUTED_LQ=0"
-    return env + " " + shlex.join(evaluation_command(out_dir))
+    return env + " " + shlex.join(
+        evaluation_command(out_dir, strict_fullref=strict_fullref)
+    )
 
 
-def validate_campaign(deep: bool = True) -> dict[str, Any]:
+def validate_campaign(
+    deep: bool = True, *, strict_fullref: bool = False
+) -> dict[str, Any]:
     """Validate the whole campaign or raise one aggregated exception.
 
     The first pass is intentionally cheap.  If a run is missing, no checkpoint
@@ -704,12 +909,26 @@ def validate_campaign(deep: bool = True) -> dict[str, Any]:
             )
         expected["current_tree"] = current
 
+    strict_fair = strict_fair_snapshot(errors) if strict_fullref else None
+    strict_environment = (
+        strict_environment_snapshot(errors) if strict_fullref else None
+    )
+
     code_records: list[dict[str, Any]] = []
-    for path in CODE_PATHS:
+    code_paths = strict_code_paths() if strict_fullref else CODE_PATHS
+    for path in code_paths:
         if not path.is_file():
             errors.append(f"missing provenance code file: {path}")
         else:
             code_records.append(file_record(path))
+
+    runtime_asset_records: list[dict[str, Any]] = []
+    if strict_fullref:
+        for path in STRICT_RUNTIME_ASSETS:
+            if not path.is_file():
+                errors.append(f"missing strict runtime asset: {path}")
+            else:
+                runtime_asset_records.append(file_record(path))
 
     frozen_inputs: dict[str, str] = {}
     for item in frozen.values():
@@ -717,6 +936,19 @@ def validate_campaign(deep: bool = True) -> dict[str, Any]:
             frozen_inputs[item["path"]] = item["file_sha256"]
     for item in code_records:
         frozen_inputs[item["path"]] = item["sha256"]
+    for item in runtime_asset_records:
+        frozen_inputs[item["path"]] = item["sha256"]
+    if strict_fair is not None:
+        fair_manifest_record = strict_fair["manifest"]
+        frozen_inputs[fair_manifest_record["path"]] = fair_manifest_record["sha256"]
+        for label, record in strict_fair["splits"].items():
+            frozen_inputs[
+                f"{record['root']}::strict-tree-{label}"
+            ] = record["manifest_sha256"]
+    if strict_environment is not None:
+        frozen_inputs["environment://strict-stable-v1"] = canonical_digest(
+            strict_environment
+        )
 
     for item, spec in zip(run_data, RUNS):
         # Config/certificate records were already hashed in the cheap pass.
@@ -735,7 +967,11 @@ def validate_campaign(deep: bool = True) -> dict[str, Any]:
         raise ValidationErrors(errors)
 
     return {
-        "schema": "e19-preflight-v1",
+        "schema": (
+            "e19-strict-fullref-preflight-v1"
+            if strict_fullref
+            else "e19-preflight-v1"
+        ),
         "generated_at": now_iso(),
         "deep_hashes": True,
         "claim_scope": (
@@ -754,6 +990,9 @@ def validate_campaign(deep: bool = True) -> dict[str, Any]:
         "frozen_manifests": frozen,
         "runs": run_data,
         "code": code_records,
+        "runtime_assets": runtime_asset_records,
+        "strict_fair_testset": strict_fair,
+        "strict_environment": strict_environment,
         "git": git_snapshot(RTN),
         "known_provenance_limitations": [
             (
@@ -777,10 +1016,26 @@ def validate_campaign(deep: bool = True) -> dict[str, Any]:
                 "RTN_FRAME_INDEX": "correct_window",
                 "RTN_PRECOMPUTED_LQ": "0",
             },
-            "command_template": printable_evaluation_command(DEFAULT_OUT),
+            "command_template": printable_evaluation_command(
+                STRICT_DEFAULT_OUT if strict_fullref else DEFAULT_OUT,
+                strict_fullref=strict_fullref,
+            ),
             "full_reference_metrics": list(METRICS),
             "no_reference_metrics": False,
             "expected_clips_per_cell": EXPECTED_CLIPS,
+            "expected_frames_per_cell": (
+                EXPECTED_FRAMES if strict_fullref else None
+            ),
+            "strict_fullref": strict_fullref,
+            "reference_resize": (
+                {
+                    "target": "GT",
+                    "interpolation": "cv2.INTER_AREA",
+                    "semantics": "unchanged legacy Metrics.compute path",
+                }
+                if strict_fullref
+                else None
+            ),
         },
         "frozen_inputs": dict(sorted(frozen_inputs.items())),
         "frozen_inputs_digest": canonical_digest(
@@ -816,6 +1071,8 @@ def gpu_compute_processes() -> list[str]:
 
 def load_per_cell_metrics(
     directory: Path,
+    *,
+    strict_fullref: bool = False,
 ) -> tuple[dict[tuple[str, int], dict[str, float]], dict[tuple[str, int], set[str]]]:
     """Validate and average the evaluator's clip-level files."""
 
@@ -885,13 +1142,212 @@ def load_per_cell_metrics(
                     f"clip-set mismatch: {key} differs from {reference_key}"
                 )
 
-    validate_comparison_csv(directory, errors)
+    if strict_fullref:
+        validate_strict_per_frame_metrics(directory, means, errors)
+    validate_comparison_csv(directory, errors, strict_fullref=strict_fullref)
     if errors:
         raise ValidationErrors(errors)
     return means, clips
 
 
-def validate_comparison_csv(directory: Path, errors: list[str]) -> None:
+def expected_strict_frame_keys() -> set[tuple[str, str]]:
+    return {
+        (f"{clip:03d}", f"{frame:08d}")
+        for clip in range(20)
+        for frame in range(100 if clip < 12 else 60)
+    }
+
+
+def validate_strict_per_frame_metrics(
+    directory: Path,
+    means: Mapping[tuple[str, int], Mapping[str, float]],
+    errors: list[str],
+) -> None:
+    expected_keys = expected_strict_frame_keys()
+    expected_fields = [
+        "clip",
+        "frame",
+        "output_relpath",
+        "gt_relpath",
+        "width",
+        "height",
+        *METRICS,
+    ]
+    runtime_flags_reference: Mapping[str, Any] | None = None
+    for spec in RUNS:
+        path = directory / f"per_frame_rtn__{spec.label}.csv"
+        if not path.is_file():
+            errors.append(f"missing strict per-frame metrics: {path}")
+            continue
+        try:
+            with path.open(newline="") as handle:
+                reader = csv.DictReader(handle)
+                if reader.fieldnames != expected_fields:
+                    errors.append(
+                        f"{path}: exact header mismatch: {reader.fieldnames}"
+                    )
+                    continue
+                rows = list(reader)
+        except (OSError, csv.Error) as exc:
+            errors.append(f"cannot read strict per-frame metrics {path}: {exc}")
+            continue
+        if len(rows) != EXPECTED_FRAMES:
+            errors.append(
+                f"{path}: {len(rows)} rows, expected {EXPECTED_FRAMES}"
+            )
+        keys = [(row.get("clip", ""), row.get("frame", "")) for row in rows]
+        if len(keys) != len(set(keys)):
+            errors.append(f"{path}: duplicate clip/frame keys")
+        if set(keys) != expected_keys:
+            errors.append(f"{path}: strict clip/frame inventory mismatch")
+        values_by_clip: dict[str, dict[str, list[float]]] = {}
+        output_paths: set[str] = set()
+        for line_number, row in enumerate(rows, start=2):
+            clip, frame = row.get("clip", ""), row.get("frame", "")
+            expected_output = f"LQ/{clip}/{frame}.png"
+            expected_gt = f"{clip}/{frame}.png"
+            if row.get("output_relpath") != expected_output:
+                errors.append(
+                    f"{path}:{line_number}: output_relpath="
+                    f"{row.get('output_relpath')!r}, expected {expected_output!r}"
+                )
+            if row.get("gt_relpath") != expected_gt:
+                errors.append(
+                    f"{path}:{line_number}: gt_relpath="
+                    f"{row.get('gt_relpath')!r}, expected {expected_gt!r}"
+                )
+            if row.get("output_relpath") in output_paths:
+                errors.append(
+                    f"{path}:{line_number}: duplicate output_relpath"
+                )
+            output_paths.add(row.get("output_relpath", ""))
+            if row.get("width") != "640" or row.get("height") != "368":
+                errors.append(
+                    f"{path}:{line_number}: geometry="
+                    f"{row.get('width')}x{row.get('height')}, expected 640x368"
+                )
+            clip_values = values_by_clip.setdefault(
+                clip, {metric: [] for metric in METRICS}
+            )
+            for metric in METRICS:
+                try:
+                    value = float(row[metric])
+                except (KeyError, TypeError, ValueError):
+                    errors.append(
+                        f"{path}:{line_number}: invalid {metric}="
+                        f"{row.get(metric)!r}"
+                    )
+                    continue
+                if not math.isfinite(value):
+                    errors.append(
+                        f"{path}:{line_number}: non-finite {metric}={value!r}"
+                    )
+                    continue
+                clip_values[metric].append(value)
+        cell = means.get((spec.arm, spec.seed))
+        if cell is not None and set(values_by_clip) == {
+            f"{index:03d}" for index in range(20)
+        }:
+            for metric in METRICS:
+                clip_means = []
+                for clip, metric_values in values_by_clip.items():
+                    expected_count = 100 if int(clip) < 12 else 60
+                    if len(metric_values[metric]) != expected_count:
+                        errors.append(
+                            f"{path}: {clip}/{metric} has "
+                            f"{len(metric_values[metric])} finite values, "
+                            f"expected {expected_count}"
+                        )
+                        continue
+                    clip_means.append(statistics.fmean(metric_values[metric]))
+                if len(clip_means) == EXPECTED_CLIPS:
+                    recomputed = statistics.fmean(clip_means)
+                    if not math.isclose(
+                        recomputed,
+                        float(cell[metric]),
+                        rel_tol=1e-11,
+                        abs_tol=1e-12,
+                    ):
+                        errors.append(
+                            f"{path}: recomputed {metric}={recomputed} differs "
+                            f"from per-cell-derived mean {cell[metric]}"
+                        )
+
+        runtime_path = directory / f"runtime_rtn__{spec.label}.json"
+        runtime = read_json(runtime_path, errors, f"runtime provenance for {spec.label}")
+        if not isinstance(runtime, dict):
+            continue
+        if runtime.get("schema") != "rtn-strict-fullref-runtime-v1":
+            errors.append(f"{runtime_path}: wrong runtime provenance schema")
+        if runtime.get("inventory") != {
+            "n_clips": EXPECTED_CLIPS,
+            "n_frames": EXPECTED_FRAMES,
+        }:
+            errors.append(f"{runtime_path}: wrong strict runtime inventory")
+        if runtime.get("output_geometry") != {
+            "width": 640,
+            "height": 368,
+            "channels": 3,
+        }:
+            errors.append(f"{runtime_path}: wrong output geometry")
+        config_runtime = runtime.get("config")
+        checkpoint_runtime = runtime.get("checkpoint")
+        if not isinstance(config_runtime, Mapping) or (
+            config_runtime.get("path") != str(spec.config.resolve())
+            or config_runtime.get("sha256") != sha256_file(spec.config)
+        ):
+            errors.append(f"{runtime_path}: config identity/hash mismatch")
+        if not isinstance(checkpoint_runtime, Mapping) or (
+            checkpoint_runtime.get("path") != str(spec.checkpoint.resolve())
+            or checkpoint_runtime.get("sha256") != sha256_file(spec.checkpoint)
+        ):
+            errors.append(f"{runtime_path}: checkpoint identity/hash mismatch")
+        state_hash = runtime.get("loaded_model_state_sha256")
+        if (
+            not isinstance(state_hash, str)
+            or len(state_hash) != 64
+            or any(character not in "0123456789abcdef" for character in state_hash)
+        ):
+            errors.append(f"{runtime_path}: invalid loaded-model state hash")
+        runtime_environment = runtime.get("environment")
+        if not isinstance(runtime_environment, Mapping) or (
+            runtime_environment.get("RTN_FRAME_INDEX") != "correct_window"
+            or runtime_environment.get("RTN_PRECOMPUTED_LQ") != "0"
+        ):
+            errors.append(f"{runtime_path}: evaluation environment mismatch")
+        runtime_flags = runtime.get("runtime_flags")
+        if not isinstance(runtime_flags, Mapping):
+            errors.append(f"{runtime_path}: missing runtime flags")
+        elif runtime_flags_reference is None:
+            runtime_flags_reference = runtime_flags
+        elif runtime_flags != runtime_flags_reference:
+            errors.append(f"{runtime_path}: runtime flags differ across cells")
+
+    crossarch = read_json(
+        directory / "strict_crossarch_provenance.json",
+        errors,
+        "strict cross-architecture provenance",
+    )
+    if not isinstance(crossarch, dict):
+        return
+    if (
+        crossarch.get("schema") != "crossarch-strict-fullref-v1"
+        or crossarch.get("labels") != [spec.label for spec in RUNS]
+        or crossarch.get("n_cells") != len(RUNS)
+        or crossarch.get("n_frames_per_cell") != EXPECTED_FRAMES
+        or crossarch.get("fair_inputs_unchanged") is not True
+        or crossarch.get("runtime_flags_pre")
+        != crossarch.get("runtime_flags_post")
+    ):
+        errors.append("strict cross-architecture provenance contract failed")
+
+
+def validate_comparison_csv(
+    directory: Path,
+    errors: list[str],
+    *,
+    strict_fullref: bool = False,
+) -> None:
     path = directory / "comparison_crossarch.csv"
     if not path.is_file():
         errors.append(f"missing evaluator summary: {path}")
@@ -924,6 +1380,29 @@ def validate_comparison_csv(directory: Path, errors: list[str]) -> None:
                 f"{path}: {row.get('dataset')} has n_clips={clips}, "
                 f"expected {EXPECTED_CLIPS}"
             )
+        if strict_fullref:
+            try:
+                frames = int(row.get("n_frames", ""))
+            except (TypeError, ValueError):
+                errors.append(f"{path}: invalid n_frames in row {row!r}")
+                continue
+            if frames != EXPECTED_FRAMES:
+                errors.append(
+                    f"{path}: {row.get('dataset')} has n_frames={frames}, "
+                    f"expected {EXPECTED_FRAMES}"
+                )
+            for metric in METRICS:
+                try:
+                    value = float(row.get(metric, ""))
+                except (TypeError, ValueError):
+                    errors.append(
+                        f"{path}: invalid {metric} in row {row!r}"
+                    )
+                    continue
+                if not math.isfinite(value):
+                    errors.append(
+                        f"{path}: non-finite {metric} in row {row!r}"
+                    )
 
 
 def build_descriptive_tables(
@@ -1067,9 +1546,19 @@ def write_sha256sums(directory: Path) -> int:
     return len(files)
 
 
-def run_evaluation(final_out: Path) -> int:
+def fsync_directory(path: Path) -> None:
+    descriptor = os.open(path, os.O_RDONLY)
     try:
-        preflight = validate_campaign(deep=True)
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def run_evaluation(final_out: Path, *, strict_fullref: bool = False) -> int:
+    try:
+        preflight = validate_campaign(
+            deep=True, strict_fullref=strict_fullref
+        )
         processes = gpu_compute_processes()
     except ValidationErrors as exc:
         print_validation_failure(exc.errors)
@@ -1081,19 +1570,19 @@ def run_evaluation(final_out: Path) -> int:
         return 3
 
     final_out = final_out.resolve()
-    if final_out.exists():
+    if final_out.exists() or final_out.is_symlink():
         print(
             f"[REFUSED] output already exists and will not be overwritten: {final_out}"
         )
         return 4
     final_out.parent.mkdir(parents=True, exist_ok=True)
     staging = final_out.parent / f".{final_out.name}.staging-{os.getpid()}"
-    if staging.exists():
+    if staging.exists() or staging.is_symlink():
         print(f"[REFUSED] staging path already exists: {staging}")
         return 4
     staging.mkdir(parents=False)
 
-    command = evaluation_command(staging)
+    command = evaluation_command(staging, strict_fullref=strict_fullref)
     preflight["evaluation"]["actual_command"] = shlex.join(command)
     preflight["evaluation"]["staging_output"] = str(staging)
     write_json(staging / "e19_preflight_provenance.json", preflight)
@@ -1106,7 +1595,12 @@ def run_evaluation(final_out: Path) -> int:
     )
     driver_log = staging / "e19_eval_driver.log"
     print("[RUN] campaign validated; invoking the E18 fair evaluator once:")
-    print("  " + printable_evaluation_command(staging))
+    print(
+        "  "
+        + printable_evaluation_command(
+            staging, strict_fullref=strict_fullref
+        )
+    )
     with driver_log.open("w") as handle:
         handle.write("command: " + shlex.join(command) + "\n")
         handle.write(
@@ -1130,9 +1624,13 @@ def run_evaluation(final_out: Path) -> int:
         return 5
 
     try:
-        means, clip_sets = load_per_cell_metrics(staging)
+        means, clip_sets = load_per_cell_metrics(
+            staging, strict_fullref=strict_fullref
+        )
         cell_rows, paired_rows, summary_rows = build_descriptive_tables(means)
-        postflight = validate_campaign(deep=True)
+        postflight = validate_campaign(
+            deep=True, strict_fullref=strict_fullref
+        )
     except (ValidationErrors, ValueError) as exc:
         errors = exc.errors if isinstance(exc, ValidationErrors) else [str(exc)]
         print_validation_failure(errors, prefix="[FAILED AFTER EVALUATION]")
@@ -1156,16 +1654,49 @@ def run_evaluation(final_out: Path) -> int:
     write_csv(staging / "e19_descriptive_summary.csv", summary_rows)
 
     provenance = {
-        "schema": "e19-evaluation-v1",
+        "schema": (
+            "e19-strict-fullref-evaluation-v1"
+            if strict_fullref
+            else "e19-evaluation-v1"
+        ),
         "generated_at": now_iso(),
         "preflight": preflight,
         "postflight_frozen_inputs_digest": postflight["frozen_inputs_digest"],
         "input_hashes_unchanged_after_evaluation": True,
+        "strict_fullref": strict_fullref,
+        "strict_acceptance": (
+            {
+                "six_exact_labels": [spec.label for spec in RUNS],
+                "clips_per_cell": EXPECTED_CLIPS,
+                "frames_per_cell": EXPECTED_FRAMES,
+                "per_frame_metrics_finite": True,
+                "fair_testset_pre_post_identical": True,
+                "config_and_model_paths_explicit": True,
+                "numeric_protocol_changed": False,
+                "reference_resize": "GT -> output via cv2.INTER_AREA",
+                "cuda_cudnn_tf32_flags": (
+                    "recorded by each runtime sidecar; not modified"
+                ),
+            }
+            if strict_fullref
+            else None
+        ),
         "metric_files": {
             spec.name: {
                 "label": spec.label,
                 "path": f"per_cell_rtn__{spec.label}.csv",
                 "n_clips": len(clip_sets[(spec.arm, spec.seed)]),
+                "n_frames": EXPECTED_FRAMES if strict_fullref else None,
+                "per_frame_path": (
+                    f"per_frame_rtn__{spec.label}.csv"
+                    if strict_fullref
+                    else None
+                ),
+                "runtime_provenance_path": (
+                    f"runtime_rtn__{spec.label}.json"
+                    if strict_fullref
+                    else None
+                ),
             }
             for spec in RUNS
         },
@@ -1191,7 +1722,9 @@ def run_evaluation(final_out: Path) -> int:
     }
     write_json(staging / "e19_evaluation_provenance.json", provenance)
     artifact_count = write_sha256sums(staging)
+    fsync_directory(staging)
     staging.rename(final_out)
+    fsync_directory(final_out.parent)
     print(f"[OK] E19 evaluation published atomically: {final_out}")
     print(f"[OK] {artifact_count} files frozen in {final_out / 'SHA256SUMS'}")
     print(
@@ -1313,30 +1846,57 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--out",
         type=Path,
-        default=DEFAULT_OUT,
-        help=f"new atomic result directory (default: {DEFAULT_OUT})",
+        default=None,
+        help=(
+            "new atomic result directory; defaults to legacy or "
+            f"strict-v1 path ({STRICT_DEFAULT_OUT}) according to mode"
+        ),
+    )
+    parser.add_argument(
+        "--strict-fullref",
+        action="store_true",
+        help=(
+            "new fail-closed re-inference protocol; preserves numerical "
+            "definitions and publishes to strict_v1 by default"
+        ),
     )
     arguments = parser.parse_args(argv)
+    output = arguments.out or (
+        STRICT_DEFAULT_OUT if arguments.strict_fullref else DEFAULT_OUT
+    )
 
     if arguments.self_test:
         return run_self_tests()
     if arguments.print_command:
-        print(printable_evaluation_command(arguments.out))
+        print(
+            printable_evaluation_command(
+                output, strict_fullref=arguments.strict_fullref
+            )
+        )
         return 0
     if arguments.check:
         try:
-            snapshot = validate_campaign(deep=True)
+            snapshot = validate_campaign(
+                deep=True, strict_fullref=arguments.strict_fullref
+            )
         except ValidationErrors as exc:
             print_validation_failure(exc.errors)
             return 2
         print("[READY] all six E19 runs and frozen inputs passed preflight.")
         print(f"Frozen-input digest: {snapshot['frozen_inputs_digest']}")
         print("Future invocation:")
-        print("  " + printable_evaluation_command(arguments.out))
+        print(
+            "  "
+            + printable_evaluation_command(
+                output, strict_fullref=arguments.strict_fullref
+            )
+        )
         print("No inference was run and no campaign artifact was modified.")
         return 0
     if arguments.evaluate:
-        return run_evaluation(arguments.out)
+        return run_evaluation(
+            output, strict_fullref=arguments.strict_fullref
+        )
     return 2
 
 

@@ -1,0 +1,96 @@
+seed: 2021
+distributed: false
+train_visualization_iter: 1000
+
+datasets:
+  train:
+    name: REDS
+    type: Film_dataset_1
+    dataroot_gt: <DATA_ROOT>/REDS/COMPARACION/ORIGINALES/train
+    dataroot_lq: <DATA_ROOT>/REDS/COMPARACION/ORIGINALES/train
+
+    is_train: true
+    num_frame: 5
+    channels: 1 
+    gt_size: [128, 128]
+    scale: 1
+    interval_list: [1]
+    random_reverse: false
+    use_flip: true
+    use_rot: true
+
+    use_shuffle: true
+    num_worker_per_gpu: 20
+    batch_size_per_gpu: 4
+
+    normalizing: true
+    texture_template: <PROJECT_ROOT>/zMambaOFR/noise_data
+  val:
+    name: REDS4
+    type: Film_dataset_1
+    dataroot_gt: <DATA_ROOT>/REDS/COMPARACION/ORIGINALES/val
+    dataroot_lq: <DATA_ROOT>/REDS/COMPARACION/ORIGINALES/val
+
+    is_train: false
+    num_frame: 5
+    channels: 1
+    gt_size: [320,176]
+    scale: 1
+    interval_list: [1]
+    random_reverse: false
+    use_flip: false
+    use_rot: false
+
+    normalizing: true
+    texture_template: <PROJECT_ROOT>/zMambaOFR/noise_data
+
+path:
+  pretrain_network_g: ~
+  strict_load_g: false
+  resume_state: ~
+
+trainer:
+  lr: 0.0002
+  flow_lr_mul: 0.125
+  gan_lr: 0.0002
+  beta1: 0.9
+  beta2: 0.99
+
+  G_adv_loss_weight: 0.01
+  D_adv_loss_weight: 1.0
+  pix_loss_weight: 1.0
+  perceptual_loss_weight: 1.0
+
+  nepoch_steady: 10
+  nepoch_decay: 10
+  max_iters: 20000
+  early_stop_vs_target_log:  # codigo añadido 2026
+    enabled: false
+    raise_error: false
+    enforce_loss_check: false  # codigo añadido 2026
+    psnr_tolerance: 0.0  # codigo añadido 2026
+    ssim_tolerance: 0.0  # codigo añadido 2026
+    check_iters: [5000, 10000, 20000]  # codigo añadido 2026
+    custom_metric_targets:  # codigo añadido 2026
+      5000:  # codigo añadido 2026
+        PSNR: 20.5430  # codigo añadido 2026
+        SSIM: 0.6313  # codigo añadido 2026
+      10000:  # codigo añadido 2026
+        PSNR: 20.3430  # codigo añadido 2026
+        SSIM: 0.6713  # codigo añadido 2026
+
+logger:
+  print_freq: 100
+  save_checkpoint_freq: !!float 5e3
+  use_tb_logger: false
+
+val:
+  val_freq: !!float 5e3  # codigo añadido 2026
+  val_frame_num: 15
+  save_img: true
+
+  metrics:
+    psnr:
+      type: calculate_psnr
+    ssim:
+      type: calculate_ssim

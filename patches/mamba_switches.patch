@@ -1,0 +1,246 @@
+diff --git a/VP_code/data/Data_Degradation/util.py b/VP_code/data/Data_Degradation/util.py
+index 4c484f1..d160c80 100644
+--- a/VP_code/data/Data_Degradation/util.py
++++ b/VP_code/data/Data_Degradation/util.py
+@@ -802,10 +802,15 @@ def degradation_video_list_4(video_list,texture_url='./noise_data'): ## Add movi
+         
+         frame_pil = transfer_1(x)
+         frame_cv2 = transfer_2(frame_pil.convert("RGB"))
+-        GT_cv2 = add_sharpening(frame_cv2)
++        # Ablacion GT-sharpening (paper 02ImproveData): MAMBA_GT_SHARPEN=0 desactiva
++        # el USM heredado de real-ESRGAN sobre el GT; por defecto se mantiene (=1).
++        if os.environ.get('MAMBA_GT_SHARPEN', '1') != '0':
++            GT_cv2 = add_sharpening(frame_cv2)
++        else:
++            GT_cv2 = frame_cv2
+ 
+         # frame_pil=Image.fromarray(x.astype('uint8')).convert("L")
+-        if not moving_line_flag: 
++        if not moving_line_flag:
+             selected_texture_url=random.sample(texture_templates,1)[0]
+             folder_name = selected_texture_url.split('/')[-2]
+             texture_pil=Image.open(selected_texture_url).convert("L")
+@@ -815,7 +820,13 @@ def degradation_video_list_4(video_list,texture_url='./noise_data'): ## Add movi
+ 
+ 
+         x2=degradation_v3(x1, distortion_sequence, distortion_degree, distortion_probability)
+-        x3=color_jitter(x2)
++        # Ablacion leave-one-out color jitter (paper 02ImproveData, port del
++        # RRTN_DISABLE_OPS a MAMBA): MAMBA_DISABLE_COLORJITTER=1 salta el color_jitter
++        # heredado; por defecto (=0) el flujo es IDENTICO al heredado.
++        if os.environ.get('MAMBA_DISABLE_COLORJITTER', '0') != '0':
++            x3 = x2.convert('L')  # mismo gris que color_jitter, SIN el jitter (port exacto del brazo RRTN)
++        else:
++            x3=color_jitter(x2)
+ 
+         x3=x3.convert("RGB")
+         degraded.append(transfer_2(x3))
+@@ -868,8 +879,15 @@ def degradation_video_list_5(video_list, degree=1, texture_url='./noise_data'):
+ 
+         frame_pil = transfer_1(x)
+         frame_cv2 = transfer_2(frame_pil.convert("RGB"))
++        # Hallazgo de auditoria (paper 02ImproveData): la _5 original NO afila el GT
++        # (los autores dejaron add_sharpening comentado, a diferencia de la _4).
++        # MAMBA_5_GT_SHARPEN=1 lo reactiva para aislar el factor "curriculum" en la
++        # ablacion E6; por defecto (=0) se conserva el codigo tal como lo escribieron.
+         # GT_cv2 = add_sharpening(frame_cv2)
+-        GT_cv2 = frame_cv2
++        if os.environ.get('MAMBA_5_GT_SHARPEN', '0') != '0':
++            GT_cv2 = add_sharpening(frame_cv2)
++        else:
++            GT_cv2 = frame_cv2
+ 
+         # frame_pil=Image.fromarray(x.astype('uint8')).convert("L")
+         if not moving_line_flag:
+diff --git a/VP_code/data/dataset.py b/VP_code/data/dataset.py
+index c6fccb4..13ff5ee 100644
+--- a/VP_code/data/dataset.py
++++ b/VP_code/data/dataset.py
+@@ -109,6 +109,7 @@ class Film_dataset_1(data.Dataset): ## 1 for REDS dataset
+         self.scale = data_config['scale']
+         self.gt_root, self.lq_root = data_config['dataroot_gt'], data_config['dataroot_lq']
+         self.is_train = data_config.get('is_train', False)
++        self.use_precomputed_lq_in_train = bool(data_config.get('use_precomputed_lq_in_train', False) and self.is_train)
+         
+         ## TODO: dynamic frame num for different video clips
+         self.num_frame = data_config['num_frame']
+@@ -123,14 +124,15 @@ class Film_dataset_1(data.Dataset): ## 1 for REDS dataset
+             ## Now: Append the first frame name, then load all frames based on the clip length
+             self.lq_frames = getfolderlist(self.lq_root)
+             self.gt_frames = getfolderlist(self.gt_root)
+-            # self.lq_frames = []
+-            # self.gt_frames = []
+-            # for i in range(len(self.lq_folders))
+-            #     val_frame_list_this = sorted(os.listdir(self.lq_folders[i]))
+-            #     first_frame_name = val_frame_list_this[0]
+-            #     clip_length = len(val_frame_list_this)
+-            #     self.lq_frames.append((os.path.join(self.lq_folders[i],f'{first_frame_name:08d}.png'),clip_length))
+-            #     self.gt_frames.append((os.path.join(self.gt_folders[i],f'{first_frame_name:08d}.png'),clip_length))
++            # Keep only clips that exist in both GT and LQ (GT may have fewer clips than LQ)
++            if len(self.lq_frames) != len(self.gt_frames):
++                gt_clip_names = {os.path.basename(os.path.dirname(p)) for p, _ in self.gt_frames}
++                lq_clip_names = {os.path.basename(os.path.dirname(p)) for p, _ in self.lq_frames}
++                common = gt_clip_names & lq_clip_names
++                self.lq_frames = [(p, n) for p, n in self.lq_frames
++                                  if os.path.basename(os.path.dirname(p)) in common]
++                self.gt_frames = [(p, n) for p, n in self.gt_frames
++                                  if os.path.basename(os.path.dirname(p)) in common]
+ 
+         # temporal augmentation configs
+         self.interval_list = data_config['interval_list']
+@@ -139,6 +141,8 @@ class Film_dataset_1(data.Dataset): ## 1 for REDS dataset
+         logger = get_root_logger()
+         logger.info(f'Temporal augmentation interval list: [{interval_str}]; '
+                     f'Random reverse is {self.random_reverse}.')
++        if self.use_precomputed_lq_in_train:
++            logger.info('Training dataset uses precomputed LQ frames from dataroot_lq.')
+ 
+     def __getitem__(self, index):
+ 
+@@ -148,6 +152,8 @@ class Film_dataset_1(data.Dataset): ## 1 for REDS dataset
+ 
+         key = self.gt_frames[index][0]
+         current_len = self.gt_frames[index][1]
++        if not self.is_train:
++            current_len = min(current_len, self.lq_frames[index][1])
+ 
+         ## Fetch the parent directory of clip name
+         current_gt_root = os.path.dirname(os.path.dirname(self.gt_frames[index][0]))
+@@ -199,16 +205,36 @@ class Film_dataset_1(data.Dataset): ## 1 for REDS dataset
+             img_gt = img_gt.astype(np.float32) / 255.
+             img_gts.append(img_gt)
+ 
+-            if not self.is_train:
++            if self.is_train and self.use_precomputed_lq_in_train:
++                img_lq_path = os.path.join(current_lq_root, clip_name, new_clip_sequence[tmp_id])
++                img_lq = cv2.imread(img_lq_path)
++                img_lq = img_lq.astype(np.float32) / 255.
++                img_lqs.append(img_lq)
++            elif not self.is_train:
+                 img_lq_path = os.path.join(current_lq_root, clip_name, new_clip_sequence[tmp_id])
+                 img_lq = cv2.imread(img_lq_path)
+                 img_lq = img_lq.astype(np.float32) / 255.
+                 img_lqs.append(img_lq)
+ 
+         if self.is_train:
+-            img_lqs = img_gts
++            if not self.use_precomputed_lq_in_train:
++                img_lqs = img_gts
+             img_gts, img_lqs = paired_random_crop(img_gts, img_lqs, gt_size_w, gt_size_h, self.scale, clip_name)
+-            img_lqs, img_gts = degradation_video_list_4(img_gts, texture_url=self.data_config['texture_template'])
++            if not self.use_precomputed_lq_in_train:
++                # Ablacion E6 (paper 02ImproveData): MAMBA_DEG_LIST=5 activa la
++                # degradation_video_list_5 (curriculum de severidad) que los autores
++                # dejaron sin llamar. OJO: la _5 devuelve escala [0,255] (no es
++                # drop-in con la _4, que devuelve [0,1]) -> se reescala aqui.
++                # MAMBA_DEG_DEGREE elige la severidad (0 suave / 1 media / 2 fuerte).
++                if os.environ.get('MAMBA_DEG_LIST', '4') == '5':
++                    from VP_code.data.Data_Degradation.util import degradation_video_list_5
++                    img_lqs, img_gts = degradation_video_list_5(
++                        img_gts, degree=int(os.environ.get('MAMBA_DEG_DEGREE', '1')),
++                        texture_url=self.data_config['texture_template'])
++                    img_lqs = [np.clip(x / 255., 0, 1).astype(np.float32) for x in img_lqs]
++                    img_gts = [np.clip(x / 255., 0, 1).astype(np.float32) for x in img_gts]
++                else:
++                    img_lqs, img_gts = degradation_video_list_4(img_gts, texture_url=self.data_config['texture_template'])
+         else:
+             for i in range(len(img_gts)):
+                 # img_gts[i] = cv2.resize(img_gts[i], (gt_size_w, gt_size_h), interpolation = cv2.INTER_AREA)
+@@ -1205,4 +1231,3 @@ class Film_dataset_8(data.Dataset): ## 7 for DAVIS&YoutubeVOS dataset + Coloriza
+ 
+     def __len__(self):
+         return len(self.lq_frames)
+-
+diff --git a/VP_code/trainer_gan.py b/VP_code/trainer_gan.py
+index d72a983..a62dc19 100644
+--- a/VP_code/trainer_gan.py
++++ b/VP_code/trainer_gan.py
+@@ -80,8 +80,14 @@ class Trainer():
+                             pin_memory=True, sampler=self.train_sampler, worker_init_fn=seed_worker)
+         self.val_loader = DataLoader(self.val_dataset, batch_size=1, shuffle=False, num_workers=0, pin_memory=False, sampler=None)
+ 
+-        num_iter_per_epoch = len(self.train_dataset) / (config['datasets']['train']['batch_size_per_gpu'] * self.opts.world_size)
+-        self.total_iters = self.opts.epoch * num_iter_per_epoch
++        num_iter_per_epoch = len(self.train_loader)
++        self.total_iters = int(self.opts.epoch * num_iter_per_epoch)
++        configured_max_iters = config.get('trainer', {}).get('max_iters')
++        if configured_max_iters is not None:
++            self.total_iters = int(configured_max_iters)
++            if self.total_iters <= 0:
++                raise ValueError('trainer.max_iters must be a positive integer.')
++        self.total_epochs = max(1, int(math.ceil(self.total_iters / num_iter_per_epoch)))
+ 
+         # print(config['datasets']['train']['batch_size_per_gpu'])
+         self.logger.info(
+@@ -90,7 +96,8 @@ class Trainer():
+             f"\n\tBatch size per gpu: {config['datasets']['train']['batch_size_per_gpu']}"
+             f'\n\tWorld size (gpu number): {self.opts.world_size}'
+             f'\n\tRequire iter number per epoch: {num_iter_per_epoch}'
+-            f'\n\tTotal epochs: {self.opts.epoch}; iters: {self.total_iters}.')
++            f'\n\tConfigured epochs (--epoch): {self.opts.epoch}'
++            f'\n\tEffective epochs: {self.total_epochs}; iters: {self.total_iters}.')
+         self.logger.info(
+             '\nValidation statistics:'
+             f"\n\tNumber of val images/folders in {config['datasets']['val']['name']}: "f'{len(self.val_dataset)}')
+@@ -431,9 +438,10 @@ class Trainer():
+         self.logger.info(f'Start training from epoch: {0}, iter: {0}')
+         data_time, iter_time = time.time(), time.time()
+         start_time = time.time()
++        stop_training = False
+         print(self.opts.global_rank, self.config['val']['val_freq'], self.config['logger']['save_checkpoint_freq'])
+         import tqdm
+-        for epoch in range(self.epoch):
++        for epoch in range(self.total_epochs):
+ 
+             ## Reset the status
+             self.train_sampler.set_epoch(epoch)
+@@ -442,12 +450,18 @@ class Trainer():
+             # random.seed(previous_seed+epoch)
+ 
+             for data in tqdm.tqdm(self.train_loader):
++                if self.iteration >= self.total_iters:
++                    stop_training = True
++                    break
++
+                 data_time = time.time() - data_time
+ 
+                 lq, gt = data['lq'].cuda(), data['gt'].cuda()
+                 self.iteration+=1
+                 self.optimize_parameters(lq, gt, self.iteration)
+                 iter_time = time.time() - iter_time
++                saved_this_iter = False
++                validated_this_iter = False
+ 
+                 if self.iteration % self.config['logger']['print_freq']==0 and self.opts.global_rank==0:
+                     log_vars = {'epoch': epoch, 'iter': self.iteration}
+@@ -459,15 +473,28 @@ class Trainer():
+                 if self.iteration % self.config['logger']['save_checkpoint_freq']==0 and self.opts.global_rank==0:
+                     self.logger.info('Saving models and training states.')
+                     self.save_model(epoch, self.iteration)
++                    saved_this_iter = True
+ 
+ 
+                 if self.iteration % self.config['val']['val_freq']==0 and self.opts.global_rank==0:
+                     self.validation()
++                    validated_this_iter = True
++
++                if self.iteration >= self.total_iters:
++                    if self.opts.global_rank == 0:
++                        if not saved_this_iter:
++                            self.logger.info('Saving models and training states.')
++                            self.save_model(epoch, self.iteration)
++                        if not validated_this_iter and self.config.get('val'):
++                            self.validation()
++                        self.logger.info(f'Reached target iteration {self.total_iters}. Stopping training.')
++                    stop_training = True
++                    break
+ 
+                 data_time = time.time()
+                 iter_time = time.time()
+ 
+-
++            if stop_training:
++                break
+             if epoch > self.config['trainer']['nepoch_steady']:
+                 self.update_learning_rate()
+-

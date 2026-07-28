@@ -1,0 +1,75 @@
+datasets:
+  train:
+    batch_size_per_gpu: 3
+    dataroot_gt: <DATA_ROOT>/REDS/COMPARACION/ORIGINALES/train
+    dataroot_lq: <DATA_ROOT>/REDS/COMPARACION/ORIGINALES/train
+    gt_size:
+    - 128
+    - 128
+    interval_list:
+    - 1
+    - 2
+    is_train: true
+    name: REDS
+    normalizing: true
+    num_frame: 5
+    num_worker_per_gpu: 20
+    random_reverse: false
+    scale: 1
+    texture_template: <PROJECT_ROOT>/MambaOFR/noise_data
+    type: Film_dataset_1
+    use_flip: true
+    use_rot: true
+    use_shuffle: true
+  val:
+    channels: 3
+    dataroot_gt: <DATA_ROOT>/escenas_probarRRTN2026
+    dataroot_lq: <DATA_ROOT>/escenas_probarRRTN2026
+    gt_size:
+    - 320
+    - 176
+    interval_list:
+    - 1
+    is_train: false
+    name: REDS4
+    normalizing: true
+    num_frame: 15
+    random_reverse: false
+    scale: 1
+    texture_template: .
+    type: Film_dataset_1
+    use_flip: false
+    use_rot: false
+    val_partition: REDS4
+distributed: false
+logger:
+  print_freq: 100
+  save_checkpoint_freq: 5000.0
+  use_tb_logger: false
+path:
+  pretrain_network_g: null
+  resume_state: null
+  strict_load_g: false
+seed: 2021
+train_visualization_iter: 100
+trainer:
+  D_adv_loss_weight: 1.0
+  G_adv_loss_weight: 0.01
+  beta1: 0.9
+  beta2: 0.99
+  flow_lr_mul: 0.125
+  gan_lr: 0.0002
+  lr: 0.0002
+  nepoch_decay: 10
+  nepoch_steady: 10
+  perceptual_loss_weight: 1.0
+  pix_loss_weight: 1.0
+val:
+  metrics:
+    psnr:
+      type: calculate_psnr
+    ssim:
+      type: calculate_ssim
+  save_img: true
+  val_frame_num: 15
+  val_freq: 10000.0

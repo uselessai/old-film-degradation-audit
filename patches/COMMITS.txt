@@ -1,0 +1,5 @@
+# Official repositories and audited commits
+rtn  https://github.com/raywzy/Bringing-Old-Films-Back-to-Life  commit 54df59417c9c428c59d38327cc8eb424af6b4b0c
+rrtn  https://github.com/mountln/RRTN-old-film-restoration.git  commit 832495f24555bc2470cf09f60e9c0b10f33bdaa3
+mamba  https://github.com/MaoAYD/MambaOFR.git  commit 0a53f6dc9379cc3adee9b01cb13d8b678637d808
+deepremaster  https://github.com/satoshiiizuka/siggraphasia2019_remastering  commit 60b418c6e5dd35f2c46eab0a441ea122b8588c26  (inference-only; audited for provenance of the shared noise_data bank)

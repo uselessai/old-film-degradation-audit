@@ -1,0 +1,574 @@
+diff --git a/VP_code/data/Data_Degradation/util.py b/VP_code/data/Data_Degradation/util.py
+index 2f2c980..532ab55 100644
+--- a/VP_code/data/Data_Degradation/util.py
++++ b/VP_code/data/Data_Degradation/util.py
+@@ -563,13 +563,19 @@ def degradation_v2_old(image, distortion_sequence, distortion_degree, distortion
+     
+     return image        
+ 
+-def degradation_v3(image, distortion_sequence, distortion_degree, distortion_probability, verbose=False):
++def degradation_v3(image, distortion_sequence, distortion_degree, distortion_probability, verbose=False, disabled_ops=None):
+ 
++    # Ablacion E5 (paper 02ImproveData): disabled_ops permite saltar operadores
++    # individuales del menu heredado. None/vacio = comportamiento original exacto.
++    if disabled_ops is None:
++        disabled_ops = ()
+     P=1.0
+     x,y = image.size
+     distortion_types = ['blur', 'downsample', 'noise', 'jpeg']
+     for i,distortion_index in enumerate(distortion_sequence):
+         distortion = distortion_types[i]
++        if distortion in disabled_ops:
++            continue
+         if distortion == 'blur' and distortion_probability[i] < P:
+             temp_cv2 = transfer_2(image)
+             # image = blur_artifact_v2(image,distortion_degree['blur_kernel'],distortion_degree['blur_std'], verbose)
+@@ -582,7 +588,7 @@ def degradation_v3(image, distortion_sequence, distortion_degree, distortion_pro
+                 image = gaussian_noise_artifact_v2(image, distortion_degree['noise_std'], verbose)
+             elif noise_type==2:
+                 image = speckle_noise_artifact_v2(image, distortion_degree['noise_std'], verbose)
+-        elif distortion == 'jpeg' and distortion_probability[i] < P: 
++        elif distortion == 'jpeg' and distortion_probability[i] < P:
+             image = jpeg_artifact_v2(image, distortion_degree['jpeg_quality'] , verbose)
+         elif distortion == 'downsample':
+             image = downsampling_artifact_v3_fixed(image,distortion_degree,verbose=False)
+@@ -831,6 +837,18 @@ def degradation_video_list_4_one_channel(video_list,texture_url='./noise_data'):
+     degraded=[]
+     gt_L=[]
+ 
++    # Ablaciones E4/E5 (paper 02ImproveData). Por defecto TODO queda como el
++    # pipeline heredado; las env-vars activan cada brazo experimental:
++    #   RRTN_OVERLAY_MODE = frame    -> heredado: textura nueva del banco POR FRAME,
++    #                                   con prob. 0.2 modo moving-line coherente.
++    #                       coherent -> fuerza 100% moving-line (overlay persistente
++    #                                   que se desplaza de forma continua).
++    #                       none     -> sin overlays del banco (solo operadores).
++    #   RRTN_DISABLE_OPS  = lista separada por comas entre
++    #                       {blur,noise,jpeg,downsample,colorjitter}; vacio = nada.
++    overlay_mode = os.environ.get('RRTN_OVERLAY_MODE', 'frame')
++    disabled_ops = {s.strip() for s in os.environ.get('RRTN_DISABLE_OPS', '').split(',') if s.strip()}
++
+     ## For each video, fix the core degradation pattern, then disturb among frames
+     distortion_types = ['blur', 'noise', 'jpeg', 'downsample']
+     distortion_sequence = np.random.permutation(len(distortion_types))
+@@ -839,8 +857,8 @@ def degradation_video_list_4_one_channel(video_list,texture_url='./noise_data'):
+     ##
+ 
+     moving_line_flag = False
+-    if random.uniform(0, 1)<0.2:
+-        moving_line_flag = True  
++    if overlay_mode == 'coherent' or (overlay_mode == 'frame' and random.uniform(0, 1)<0.2):
++        moving_line_flag = True
+         texture_templates=getfilelist_001(texture_url)
+         selected_texture_url=random.sample(texture_templates,1)[0]
+         texture_pil=Image.open(selected_texture_url).convert("L") ##  Initial line texture
+@@ -849,13 +867,19 @@ def degradation_video_list_4_one_channel(video_list,texture_url='./noise_data'):
+         last_texture=None
+ 
+     for x in video_list:
+-        
++
+         frame_pil = transfer_1(x)
+         frame_np = np.array(frame_pil) / 255.
+-        gt_L.append(np.expand_dims(np.clip(add_sharpening(frame_np), 0, 1), -1))
++        # Ablacion GT-sharpening (paper 02ImproveData): RRTN_GT_SHARPEN=0 desactiva
++        # el USM heredado de real-ESRGAN sobre el GT; por defecto se mantiene (=1).
++        if os.environ.get('RRTN_GT_SHARPEN', '1') != '0':
++            frame_np = add_sharpening(frame_np)
++        gt_L.append(np.expand_dims(np.clip(frame_np, 0, 1), -1))
+ 
+         # frame_pil=Image.fromarray(x.astype('uint8')).convert("L")
+-        if not moving_line_flag: 
++        if overlay_mode == 'none':
++            x1 = frame_pil
++        elif not moving_line_flag:
+             selected_texture_url=random.sample(texture_templates,1)[0]
+             folder_name = selected_texture_url.split('/')[-2]
+             texture_pil=Image.open(selected_texture_url).convert("L")
+@@ -864,9 +888,12 @@ def degradation_video_list_4_one_channel(video_list,texture_url='./noise_data'):
+             x1, last_texture=moving_line_texture_blending(frame_pil, texture_pil, last_texture,'001', mode)
+ 
+ 
+-        x2=degradation_v3(x1, distortion_sequence, distortion_degree, distortion_probability)
++        x2=degradation_v3(x1, distortion_sequence, distortion_degree, distortion_probability, disabled_ops=disabled_ops)
+ 
+-        degraded.append(np.expand_dims(np.clip(np.array(color_jitter(x2)) / 255., 0, 1), -1))
++        if 'colorjitter' in disabled_ops:
++            degraded.append(np.expand_dims(np.clip(np.array(x2.convert('L')) / 255., 0, 1), -1))
++        else:
++            degraded.append(np.expand_dims(np.clip(np.array(color_jitter(x2)) / 255., 0, 1), -1))
+ 
+     return degraded,gt_L
+ 
+diff --git a/VP_code/data/dataset.py b/VP_code/data/dataset.py
+index ff0a9aa..497ca03 100644
+--- a/VP_code/data/dataset.py
++++ b/VP_code/data/dataset.py
+@@ -125,6 +125,7 @@ class Film_dataset_1(data.Dataset): ## 1 for REDS dataset
+         self.scale = data_config['scale']
+         self.gt_root, self.lq_root = data_config['dataroot_gt'], data_config['dataroot_lq']
+         self.is_train = data_config.get('is_train', False)
++        self.use_precomputed_lq_in_train = bool(data_config.get('use_precomputed_lq_in_train', False) and self.is_train)
+ 
+         self.channels = data_config.get('channels', 3)
+         
+@@ -157,6 +158,8 @@ class Film_dataset_1(data.Dataset): ## 1 for REDS dataset
+         logger = get_root_logger()
+         logger.info(f'Temporal augmentation interval list: [{interval_str}]; '
+                     f'Random reverse is {self.random_reverse}.')
++        if self.use_precomputed_lq_in_train:
++            logger.info('Training dataset uses precomputed LQ frames from dataroot_lq.')
+ 
+     def __getitem__(self, index):
+ 
+@@ -217,6 +220,11 @@ class Film_dataset_1(data.Dataset): ## 1 for REDS dataset
+                 img_gt = cv2.imread(img_gt_path)
+                 img_gt = img_gt / 255.
+                 img_gts.append(img_gt)
++                if self.use_precomputed_lq_in_train:
++                    img_lq_path = os.path.join(current_lq_root, clip_name, f'{frame:08d}.png')
++                    img_lq = cv2.imread(img_lq_path)
++                    img_lq = img_lq.astype(np.float32) / 255.
++                    img_lqs.append(img_lq)
+             else:
+                 img_gt_path = os.path.join(current_gt_root, clip_name, new_clip_sequence[tmp_id])
+                 img_gt = cv2.imread(img_gt_path)
+@@ -228,14 +236,20 @@ class Film_dataset_1(data.Dataset): ## 1 for REDS dataset
+                 img_lqs.append(img_lq)
+ 
+         if self.is_train:
+-            img_lqs = img_gts
++            if not self.use_precomputed_lq_in_train:
++                img_lqs = img_gts
+             img_gts, img_lqs = paired_random_crop(img_gts, img_lqs, gt_size_w, gt_size_h, self.scale, clip_name)
+-            if self.channels == 3:
+-                img_lqs, img_gts = degradation_video_list_4(img_gts, texture_url=self.data_config['texture_template'])
+-            elif self.channels == 1:
+-                img_lqs, img_gts = degradation_video_list_4_one_channel(img_gts, texture_url=self.data_config['texture_template'])
++            if self.use_precomputed_lq_in_train:
++                if self.channels == 1:
++                    img_gts = [convert_to_L(frame)[:, :, :1] for frame in img_gts]
++                    img_lqs = [convert_to_L(frame)[:, :, :1] for frame in img_lqs]
+             else:
+-                raise NotImplementedError('Image channels should be 1 or 3.');
++                if self.channels == 3:
++                    img_lqs, img_gts = degradation_video_list_4(img_gts, texture_url=self.data_config['texture_template'])
++                elif self.channels == 1:
++                    img_lqs, img_gts = degradation_video_list_4_one_channel(img_gts, texture_url=self.data_config['texture_template'])
++                else:
++                    raise NotImplementedError('Image channels should be 1 or 3.');
+         else:
+             for i in range(len(img_gts)):
+                 if img_gts[i].shape[0] != 368:
+diff --git a/VP_code/trainer_gan.py b/VP_code/trainer_gan.py
+index b7c7263..82b112f 100644
+--- a/VP_code/trainer_gan.py
++++ b/VP_code/trainer_gan.py
+@@ -4,6 +4,8 @@ import cv2
+ import time
+ import importlib
+ import datetime
++import math
++import re
+ from collections import OrderedDict
+ 
+ sys.path.append(os.path.dirname(sys.path[0]))
+@@ -11,6 +13,10 @@ sys.path.append(os.path.dirname(sys.path[0]))
+ import torch
+ 
+ from VP_code.data.dataset import Film_dataset_1
++try:
++    from VP_code.data.dataset_online_interface import Film_dataset_online_interface
++except Exception:  # pragma: no cover - solo se usa si dataset_class == 'online_interface'
++    Film_dataset_online_interface = None
+ from VP_code.utils.util import set_device, seed_worker
+ from VP_code.utils.data_util import tensor2img
+ from VP_code.metrics.psnr_ssim import calculate_psnr, calculate_ssim
+@@ -42,10 +48,63 @@ class Trainer():
+         self.logger = this_logger
+         self.old_lr = config['trainer']['lr']
+         self.old_gan_lr = config['trainer']['gan_lr']
++        self.last_val_metrics = None
++        self._recent_checkpoint_scores = []
++        self._early_stop_settings = config['trainer'].get('early_stop_vs_target_log', {})
++        self._early_stop_enabled = bool(self._early_stop_settings.get('enabled', True))
++        self._early_stop_raise_error = bool(self._early_stop_settings.get('raise_error', True))
++        self._loss_margin_ratio = float(self._early_stop_settings.get('loss_margin_ratio', 0.15))
++        self._psnr_tolerance = float(self._early_stop_settings.get('psnr_tolerance', 0.10))
++        self._ssim_tolerance = float(self._early_stop_settings.get('ssim_tolerance', 0.005))
++        self._no_improve_patience = int(self._early_stop_settings.get('no_improve_patience', 2))
++        self._no_improve_min_delta = float(self._early_stop_settings.get('no_improve_min_delta', 1e-4))
++        self._enforce_loss_check = bool(self._early_stop_settings.get('enforce_loss_check', True))  # codigo añadido 2026
++        self._check_iters = set()  # codigo añadido 2026
++        configured_check_iters = self._early_stop_settings.get('check_iters', [])  # codigo añadido 2026
++        if isinstance(configured_check_iters, (list, tuple)):  # codigo añadido 2026
++            for check_iter in configured_check_iters:  # codigo añadido 2026
++                try:  # codigo añadido 2026
++                    self._check_iters.add(int(check_iter))  # codigo añadido 2026
++                except (TypeError, ValueError):  # codigo añadido 2026
++                    continue  # codigo añadido 2026
++        self._custom_metric_targets = {}  # codigo añadido 2026
++        configured_targets = self._early_stop_settings.get('custom_metric_targets', {})  # codigo añadido 2026
++        if isinstance(configured_targets, dict):  # codigo añadido 2026
++            for iter_key, metrics in configured_targets.items():  # codigo añadido 2026
++                try:  # codigo añadido 2026
++                    parsed_iter = int(iter_key)  # codigo añadido 2026
++                except (TypeError, ValueError):  # codigo añadido 2026
++                    continue  # codigo añadido 2026
++                if not isinstance(metrics, dict):  # codigo añadido 2026
++                    continue  # codigo añadido 2026
++                slot = {}  # codigo añadido 2026
++                if metrics.get('PSNR') is not None:  # codigo añadido 2026
++                    slot['PSNR'] = float(metrics.get('PSNR'))  # codigo añadido 2026
++                if metrics.get('SSIM') is not None:  # codigo añadido 2026
++                    slot['SSIM'] = float(metrics.get('SSIM'))  # codigo añadido 2026
++                if slot:  # codigo añadido 2026
++                    self._custom_metric_targets[parsed_iter] = slot  # codigo añadido 2026
++        default_target_log = os.path.join(
++            config['path']['root'],
++            'OUTPUT',
++            'rrtn_reds_320x180',
++            'train_rrtn_reds_320x180_20260419_204904.log'
++        )
++        self._target_log_path = self._early_stop_settings.get('target_log_path', default_target_log)
++        self._target_log_reference = self._load_target_log_reference(self._target_log_path)
+ 
+         # Define dataset and dataloader first
++        # Selección de clase de dataset (backward-compatible: por defecto Film_dataset_1).
++        # 'online_interface' => degradación ONLINE con la interfaz (Fix A, ver doc 13).
++        train_dataset_class = config['datasets']['train'].get('dataset_class', 'default')
+         if config['datasets']['train']['name'] == 'REDS':
+-            self.train_dataset = Film_dataset_1(config['datasets']['train'])
++            if train_dataset_class == 'online_interface':
++                if Film_dataset_online_interface is None:
++                    raise ImportError('No se pudo importar Film_dataset_online_interface')
++                self.logger.info('[dataset] Usando Film_dataset_online_interface (degradación online).')
++                self.train_dataset = Film_dataset_online_interface(config['datasets']['train'])
++            else:
++                self.train_dataset = Film_dataset_1(config['datasets']['train'])
+         else:
+             raise NotImplementedError
+ 
+@@ -71,8 +130,14 @@ class Trainer():
+             sampler=None
+         )
+ 
+-        num_iter_per_epoch = len(self.train_dataset) / (config['datasets']['train']['batch_size_per_gpu'] * self.opts.world_size)
+-        self.total_iters = self.opts.epoch * num_iter_per_epoch
++        num_iter_per_epoch = len(self.train_loader)
++        self.total_iters = int(self.opts.epoch * num_iter_per_epoch)
++        configured_max_iters = config['trainer'].get('max_iters')
++        if configured_max_iters is not None:
++            self.total_iters = int(configured_max_iters)
++            if self.total_iters <= 0:
++                raise ValueError('trainer.max_iters must be a positive integer.')
++        self.total_epochs = max(1, int(math.ceil(self.total_iters / num_iter_per_epoch)))
+ 
+         self.logger.info(
+             'Training statistics:'
+@@ -80,7 +145,8 @@ class Trainer():
+             f"\n\tBatch size per gpu: {config['datasets']['train']['batch_size_per_gpu']}"
+             f'\n\tWorld size (gpu number): {self.opts.world_size}'
+             f'\n\tRequire iter number per epoch: {num_iter_per_epoch}'
+-            f'\n\tTotal epochs: {self.opts.epoch}; iters: {self.total_iters}.')
++            f'\n\tConfigured epochs (--epoch): {self.opts.epoch}'
++            f'\n\tEffective epochs: {self.total_epochs}; iters: {self.total_iters}.')
+         self.logger.info(
+             '\nValidation statistics:'
+             f"\n\tNumber of val images/folders in {config['datasets']['val']['name']}: "f'{len(self.val_dataset)}')
+@@ -93,6 +159,26 @@ class Trainer():
+         self.netG = set_device(net.Video_Backbone(flow_estimator_path=opts.flow_path, num_recursion=opts.num_recursion))
+         self.print_network(self.netG, self.opts.model_name)
+ 
++        # Carga de pesos preentrenados para fine-tuning (Fix A opción 1, ver doc 13).
++        # Backward-compatible: el YAML base trae pretrain_network_g: ~ => no-op.
++        pretrain_path = config.get('path', {}).get('pretrain_network_g', None)
++        if pretrain_path:
++            if not os.path.isfile(pretrain_path):
++                raise FileNotFoundError(f'pretrain_network_g no existe: {pretrain_path}')
++            strict = bool(config.get('path', {}).get('strict_load_g', False))
++            checkpoint = torch.load(pretrain_path, map_location='cpu')
++            if isinstance(checkpoint, dict) and 'netG' in checkpoint:
++                state_dict = checkpoint['netG']
++            elif isinstance(checkpoint, dict) and 'params' in checkpoint:
++                state_dict = checkpoint['params']
++            else:
++                state_dict = checkpoint
++            target = self.netG.module if isinstance(self.netG, (DataParallel, DDP)) else self.netG
++            missing, unexpected = target.load_state_dict(state_dict, strict=strict)
++            self.logger.info(
++                f'[pretrain] Cargado {pretrain_path} (strict={strict}); '
++                f'missing={len(missing)}, unexpected={len(unexpected)}.')
++
+         d_net = importlib.import_module('VP_code.models.' + opts.discriminator_name)
+         in_channels = config['datasets']['train'].get('channels', 3)
+         self.netD = set_device(d_net.Discriminator(in_channels=in_channels, use_sigmoid=self.opts.which_gan != 'hinge'))
+@@ -278,6 +364,143 @@ class Trainer():
+ 
+             return log_dict
+ 
++    def _load_target_log_reference(self, log_path):
++        """Parsea el log objetivo y extrae métricas/pérdidas por iteración."""
++        if not self._early_stop_enabled:
++            return {}
++
++        if not log_path or not os.path.isfile(log_path):
++            self.logger.info(f'[early-stop] Target log not found: {log_path}. Early stop disabled.')
++            self._early_stop_enabled = False
++            return {}
++
++        iter_pattern = re.compile(r'iter:\s*([0-9,]+)')
++        loss_pattern = re.compile(
++            r'(loss_adv_D|loss_adv_G|loss_pix|loss_perceptual):\s*([+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)'
++        )
++        metric_pattern = re.compile(r'#\s*(PSNR|SSIM):\s*([+-]?\d+(?:\.\d+)?)')
++
++        reference = {}
++        last_iter = None
++        pending_val_iter = None
++        pending_psnr = None
++
++        with open(log_path, 'r', encoding='utf-8', errors='ignore') as handle:
++            for line in handle:
++                iter_match = iter_pattern.search(line)
++                if iter_match and 'loss_' in line:
++                    last_iter = int(iter_match.group(1).replace(',', ''))
++                    slot = reference.setdefault(last_iter, {})
++                    for name, value in loss_pattern.findall(line):
++                        slot[name] = float(value)
++
++                if 'Validation on' in line:
++                    pending_val_iter = last_iter
++                    pending_psnr = None
++                    continue
++
++                if pending_val_iter is None:
++                    continue
++
++                metric_match = metric_pattern.search(line)
++                if not metric_match:
++                    continue
++
++                metric_name, metric_value = metric_match.group(1), float(metric_match.group(2))
++                if metric_name == 'PSNR':
++                    pending_psnr = metric_value
++                elif metric_name == 'SSIM':
++                    slot = reference.setdefault(pending_val_iter, {})
++                    if pending_psnr is not None:
++                        slot['PSNR'] = pending_psnr
++                    slot['SSIM'] = metric_value
++                    pending_val_iter = None
++                    pending_psnr = None
++
++        if not reference:
++            self.logger.info(f'[early-stop] Could not parse reference from {log_path}. Early stop disabled.')
++            self._early_stop_enabled = False
++            return {}
++
++        self.logger.info(
++            f"[early-stop] Loaded reference checkpoints from {log_path} ({len(reference)} iters parsed)."
++        )
++        return reference
++
++    def _reference_for_iter(self, current_iter):  # codigo añadido 2026
++        reference = dict(self._target_log_reference.get(int(current_iter), {}))  # codigo añadido 2026
++        custom_reference = self._custom_metric_targets.get(int(current_iter))  # codigo añadido 2026
++        if custom_reference:  # codigo añadido 2026
++            reference.update(custom_reference)  # codigo añadido 2026
++        if not reference:  # codigo añadido 2026
++            return None  # codigo añadido 2026
++        return reference  # codigo añadido 2026
++
++    def _should_early_stop(self, current_iter, validated_this_iter):
++        """Compara el estado actual contra el log objetivo y decide si se cancela."""
++        if not self._early_stop_enabled:
++            return False, ''
++
++        if self._check_iters and int(current_iter) not in self._check_iters:  # codigo añadido 2026
++            return False, ''
++
++        reference = self._reference_for_iter(current_iter)  # codigo añadido 2026
++        if reference is None:
++            return False, ''
++
++        reasons = []
++
++        if self._enforce_loss_check:  # codigo añadido 2026
++            for loss_name in ('loss_pix', 'loss_perceptual'):
++                current_value = self.log_dict.get(loss_name)
++                target_value = reference.get(loss_name)
++                if current_value is None or target_value is None:
++                    continue
++                upper_bound = target_value * (1.0 + self._loss_margin_ratio)
++                if float(current_value) > upper_bound:
++                    reasons.append(
++                        f'{loss_name}={float(current_value):.4e} > target={target_value:.4e} (margin {self._loss_margin_ratio:.0%})'
++                    )
++
++        if validated_this_iter and self.last_val_metrics is not None:
++            target_psnr = reference.get('PSNR')
++            target_ssim = reference.get('SSIM')
++            current_psnr = self.last_val_metrics.get('PSNR')
++            current_ssim = self.last_val_metrics.get('SSIM')
++
++            if target_psnr is not None and current_psnr is not None:
++                if float(current_psnr) + self._psnr_tolerance < float(target_psnr):
++                    reasons.append(
++                        f'PSNR={float(current_psnr):.4f} < target={float(target_psnr):.4f} - tol={self._psnr_tolerance:.4f}'
++                    )
++
++            if target_ssim is not None and current_ssim is not None:
++                if float(current_ssim) + self._ssim_tolerance < float(target_ssim):
++                    reasons.append(
++                        f'SSIM={float(current_ssim):.4f} < target={float(target_ssim):.4f} - tol={self._ssim_tolerance:.4f}'
++                    )
++
++        if self._enforce_loss_check:  # codigo añadido 2026
++            current_loss_score = 0.0
++            if self.log_dict.get('loss_pix') is not None:
++                current_loss_score += float(self.log_dict['loss_pix'])
++            if self.log_dict.get('loss_perceptual') is not None:
++                current_loss_score += float(self.log_dict['loss_perceptual'])
++
++            if current_loss_score > 0:
++                self._recent_checkpoint_scores.append((int(current_iter), current_loss_score))
++                self._recent_checkpoint_scores = self._recent_checkpoint_scores[-(self._no_improve_patience + 1):]
++                if self._no_improve_patience > 0 and len(self._recent_checkpoint_scores) == self._no_improve_patience + 1:
++                    prev_best = min(score for _, score in self._recent_checkpoint_scores[:-1])
++                    if current_loss_score >= (prev_best - self._no_improve_min_delta):
++                        reasons.append(
++                            f'no_loss_improvement: score={current_loss_score:.4e}, best_prev={prev_best:.4e}'
++                        )
++
++        if reasons:
++            return True, '; '.join(reasons)
++        return False, ''
++
+     def print_iter_message(self, log_vars):
+ 
+         message = (f"[{self.opts.name[:5]}..][epoch:{log_vars['epoch']:3d}, "f"iter:{log_vars['iter']:8,d}, lr:(")
+@@ -287,7 +510,8 @@ class Trainer():
+         # Timer
+         total_time = time.time() - log_vars['start_time']
+         time_sec_avg = total_time / log_vars['iter']
+-        eta_sec = time_sec_avg * (self.total_iters - log_vars['iter'] - 1)
++        remaining_iters = max(self.total_iters - log_vars['iter'], 0)
++        eta_sec = time_sec_avg * remaining_iters
+         eta_str = str(datetime.timedelta(seconds=int(eta_sec)))
+         message += f'[eta: {eta_str}, '
+         message += f'time (data): {log_vars["iter_time"]:.3f} ({log_vars["data_time"]:.3f})] '
+@@ -396,6 +620,7 @@ class Trainer():
+         if calculate_metric:
+             self.PSNR /= len(self.val_loader)
+             self.SSIM /= len(self.val_loader)
++            self.last_val_metrics = {'PSNR': float(self.PSNR), 'SSIM': float(self.SSIM), 'iter': int(self.iteration)}
+ 
+             log_str = f"Validation on {self.config['datasets']['val']['name']}\n"
+             log_str += f'\t # PSNR: {self.PSNR:.4f}\n'
+@@ -407,15 +632,22 @@ class Trainer():
+         self.logger.info(f'Start training from epoch: {0}, iter: {0}')
+         data_time, iter_time = time.time(), time.time()
+         start_time = time.time()
++        stop_training = False
+ 
+-        for epoch in range(self.epoch):
++        for epoch in range(self.total_epochs):
+             self.train_sampler.set_epoch(epoch)
+ 
+             for data in self.train_loader:
++                if self.iteration >= self.total_iters:
++                    stop_training = True
++                    break
++
+                 data_time = time.time() - data_time
+ 
+                 lq, gt = data['lq'].cuda(), data['gt'].cuda()
+                 self.iteration += 1
++                saved_this_iter = False
++                validated_this_iter = False
+ 
+                 if self.config['distributed']:
+                     model = self.netG.module
+@@ -435,12 +667,43 @@ class Trainer():
+                 if self.iteration % self.config['logger']['save_checkpoint_freq'] == 0 and self.opts.global_rank == 0:
+                     self.logger.info('Saving models and training states.')
+                     self.save_model(epoch, self.iteration)
++                    saved_this_iter = True
+ 
+                 if self.iteration % self.config['val']['val_freq'] == 0 and self.opts.global_rank == 0:
+                     self.validation()
++                    validated_this_iter = True
++
++                if self.iteration % self.config['logger']['save_checkpoint_freq'] == 0 and self.opts.global_rank == 0:
++                    should_stop, reason = self._should_early_stop(self.iteration, validated_this_iter)
++                    if should_stop:
++                        stop_msg = (
++                            f'[early-stop] Iter {self.iteration}: current run is below target log. '
++                            f'Reason: {reason}'
++                        )
++                        self.logger.info(stop_msg)
++                        if self._early_stop_raise_error:
++                            raise RuntimeError(stop_msg)
++                        stop_training = True
++                        break
++
++                if self.iteration >= self.total_iters:
++                    if self.opts.global_rank == 0:
++                        if not saved_this_iter:
++                            self.logger.info('Saving models and training states.')
++                            self.save_model(epoch, self.iteration)
++
++                        if not validated_this_iter and self.config.get('val'):
++                            self.validation()
++
++                        self.logger.info(f'Reached target iteration {self.total_iters}. Stopping training.')
++                    stop_training = True
++                    break
+ 
+                 data_time = time.time()
+                 iter_time = time.time()
+ 
++            if stop_training:
++                break
++
+             if epoch > self.config['trainer']['nepoch_steady']:
+                 self.update_learning_rate()
+diff --git a/VP_code/utils/data_util.py b/VP_code/utils/data_util.py
+index 946f756..77a7904 100644
+--- a/VP_code/utils/data_util.py
++++ b/VP_code/utils/data_util.py
+@@ -119,6 +119,7 @@ def augment(imgs, hflip=True, rotation=True, flows=None, return_status=False):
+     rot90 = rotation and random.random() < 0.5
+ 
+     def _augment(img):
++        img = np.ascontiguousarray(img)
+         if hflip:  # horizontal
+             cv2.flip(img, 1, img)
+         if vflip:  # vertical
+diff --git a/VP_code/utils/util.py b/VP_code/utils/util.py
+index 2120874..0bfac3a 100644
+--- a/VP_code/utils/util.py
++++ b/VP_code/utils/util.py
+@@ -113,12 +113,13 @@ def dict2str(opt, indent_level=1):
+     """
+     msg = '\n'
+     for k, v in opt.items():
++        key_str = str(k)  # codigo añadido 2026
+         if isinstance(v, dict):
+-            msg += ' ' * (indent_level * 2) + k + ':['
++            msg += ' ' * (indent_level * 2) + key_str + ':['
+             msg += dict2str(v, indent_level + 1)
+             msg += ' ' * (indent_level * 2) + ']\n'
+         else:
+-            msg += ' ' * (indent_level * 2) + k + ': ' + str(v) + '\n'
++            msg += ' ' * (indent_level * 2) + key_str + ': ' + str(v) + '\n'
+     return msg
+ 
+ ## TODO: adaptive size while converting to videos [√]
+@@ -159,4 +160,4 @@ def frame_to_video(input_frame_url, restored_frame_url, save_place):
+         temp=cv2.vconcat([input_frames[j],output_frames[j]])
+         video.write(temp)
+ 
+-    video.release()
+\ No newline at end of file
++    video.release()

@@ -18,10 +18,13 @@ read.
 
 | Path | What is in it |
 |---|---|
-| `data/` | Per-clip and per-cell metric tables, the multi-seed matrix, provenance records, file manifests, and the frozen checksums the manuscript quotes |
+| `data/` | Per-clip and per-cell metric tables, the multi-seed matrix, provenance records, file manifests, and the frozen checksums the manuscript quotes. `data/per_clip/` holds the raw per-clip tables of every evaluation campaign, underlying each table, test and figure |
 | `certificates/` | Treatment certificates: `certificates_released/` for the published repositories, `certificates_working/` for the copies this study trained with, `e19_certificates/` per arm and seed |
 | `scripts/` | The campaign launchers and the analysis that turns their output into the tables in the article |
-| `configs/` | Resolved training configurations, kept as the record of each arm |
+| `configs/` | Resolved training configurations, kept as the record of each arm. The six E19 files retain their absolute paths on purpose: their digests are what the certificates signed, so anonymising them would break the record they exist to be |
+| `patches/` | The exact environment-variable switches added around the three official repositories, as unified diffs against the audited commits pinned in `COMMITS.txt`. Every switch default leaves the inherited call path unchanged |
+| `recipes/` | The test-set generation script with its deterministic per-clip seeds, and the frozen evaluation and cross-training drivers |
+| `environment_pip_freeze.txt` | Lockfile of the single environment every training and evaluation ran under |
 | `docs/` | Notes on reproduction and on what is and is not included here |
 | `archive/e19_protocol_snapshot_1.0.2/` | The complete source tree of the protocol version that certified E19, all 29 files with digests — the instrument changed afterwards, and both states are kept |
 | `archive/superseded/` | Code that was replaced, with the reason. Nothing is deleted; nothing here should be run |

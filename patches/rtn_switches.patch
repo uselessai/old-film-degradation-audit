@@ -1,0 +1,683 @@
+diff --git a/VP_code/data/Data_Degradation/util.py b/VP_code/data/Data_Degradation/util.py
+index 8b0e932..9c03183 100644
+--- a/VP_code/data/Data_Degradation/util.py
++++ b/VP_code/data/Data_Degradation/util.py
+@@ -788,8 +788,16 @@ def degradation_video_list_4(video_list,texture_url='./noise_data'): ## Add movi
+     distortion_probability = [random.uniform(0, 1) for i in range(4)]
+     ##
+ 
++    # Ablacion E17 (paper 02ImproveData): politica temporal del overlay, port
++    # exacto del switch RRTN_OVERLAY_MODE. Con el default ('frame') el flujo y el
++    # consumo de RNG son IDENTICOS al heredado (misma llamada a random.uniform).
++    #   RTN_OVERLAY_MODE = frame    -> heredado (20% moving-line coherente)
++    #                      coherent -> 100% moving-line persistente
++    #                      none     -> sin overlays del banco
++    overlay_mode = os.environ.get('RTN_OVERLAY_MODE', 'frame')
++
+     moving_line_flag = False
+-    if random.uniform(0, 1)<0.2:
++    if overlay_mode == 'coherent' or (overlay_mode == 'frame' and random.uniform(0, 1)<0.2):
+         moving_line_flag = True  
+         texture_templates=getfilelist_001(texture_url)
+         selected_texture_url=random.sample(texture_templates,1)[0]
+@@ -802,10 +810,17 @@ def degradation_video_list_4(video_list,texture_url='./noise_data'): ## Add movi
+         
+         frame_pil = transfer_1(x)
+         frame_cv2 = transfer_2(frame_pil.convert("RGB"))
+-        GT_cv2 = add_sharpening(frame_cv2)
++        # Ablacion GT-sharpening (paper 02ImproveData): RTN_GT_SHARPEN=0 desactiva
++        # el USM heredado de real-ESRGAN sobre el GT; por defecto se mantiene (=1).
++        if os.environ.get('RTN_GT_SHARPEN', '1') != '0':
++            GT_cv2 = add_sharpening(frame_cv2)
++        else:
++            GT_cv2 = frame_cv2
+ 
+         # frame_pil=Image.fromarray(x.astype('uint8')).convert("L")
+-        if not moving_line_flag: 
++        if overlay_mode == 'none':
++            x1 = frame_pil
++        elif not moving_line_flag:
+             selected_texture_url=random.sample(texture_templates,1)[0]
+             folder_name = selected_texture_url.split('/')[-2]
+             texture_pil=Image.open(selected_texture_url).convert("L")
+@@ -815,7 +830,13 @@ def degradation_video_list_4(video_list,texture_url='./noise_data'): ## Add movi
+ 
+ 
+         x2=degradation_v3(x1, distortion_sequence, distortion_degree, distortion_probability)
+-        x3=color_jitter(x2)
++        # Ablacion leave-one-out color jitter (paper 02ImproveData, port del
++        # RRTN_DISABLE_OPS a RTN): RTN_DISABLE_COLORJITTER=1 salta el color_jitter
++        # heredado; por defecto (=0) el flujo es IDENTICO al heredado.
++        if os.environ.get('RTN_DISABLE_COLORJITTER', '0') != '0':
++            x3 = x2.convert('L')  # mismo gris que color_jitter, SIN el jitter (port exacto del brazo RRTN)
++        else:
++            x3=color_jitter(x2)
+ 
+         x3=x3.convert("RGB")
+         degraded.append(transfer_2(x3))
+diff --git a/VP_code/data/dataset.py b/VP_code/data/dataset.py
+index 23506f1..cfd5e9f 100644
+--- a/VP_code/data/dataset.py
++++ b/VP_code/data/dataset.py
+@@ -123,14 +123,15 @@ class Film_dataset_1(data.Dataset): ## 1 for REDS dataset
+             ## Now: Append the first frame name, then load all frames based on the clip length
+             self.lq_frames = getfolderlist(self.lq_root)
+             self.gt_frames = getfolderlist(self.gt_root)
+-            # self.lq_frames = []
+-            # self.gt_frames = []
+-            # for i in range(len(self.lq_folders))
+-            #     val_frame_list_this = sorted(os.listdir(self.lq_folders[i]))
+-            #     first_frame_name = val_frame_list_this[0]
+-            #     clip_length = len(val_frame_list_this)
+-            #     self.lq_frames.append((os.path.join(self.lq_folders[i],f'{first_frame_name:08d}.png'),clip_length))
+-            #     self.gt_frames.append((os.path.join(self.gt_folders[i],f'{first_frame_name:08d}.png'),clip_length))
++            # Keep only clips that exist in both GT and LQ (GT may have fewer clips than LQ)
++            if len(self.lq_frames) != len(self.gt_frames):
++                gt_clip_names = {os.path.basename(os.path.dirname(p)) for p, _ in self.gt_frames}
++                lq_clip_names = {os.path.basename(os.path.dirname(p)) for p, _ in self.lq_frames}
++                common = gt_clip_names & lq_clip_names
++                self.lq_frames = [(p, n) for p, n in self.lq_frames
++                                  if os.path.basename(os.path.dirname(p)) in common]
++                self.gt_frames = [(p, n) for p, n in self.gt_frames
++                                  if os.path.basename(os.path.dirname(p)) in common]
+ 
+         # temporal augmentation configs
+         self.interval_list = data_config['interval_list']
+@@ -148,6 +149,8 @@ class Film_dataset_1(data.Dataset): ## 1 for REDS dataset
+ 
+         key = self.gt_frames[index][0]
+         current_len = self.gt_frames[index][1]
++        if not self.is_train:
++            current_len = min(current_len, self.lq_frames[index][1])
+ 
+         ## Fetch the parent directory of clip name
+         current_gt_root = os.path.dirname(os.path.dirname(self.gt_frames[index][0]))
+@@ -191,24 +194,51 @@ class Film_dataset_1(data.Dataset): ## 1 for REDS dataset
+         # get the GT frame (as the center frame)
+         img_gts = []
+         img_lqs = []
++
++        # Experimento prospectivo (paper 02ImproveData). DOS interruptores, ambos
++        # con default = comportamiento heredado EXACTO. Con las env-vars sin
++        # definir, esta funcion es byte-identica a la original.
++        #
++        #   RTN_FRAME_INDEX = legacy_prefix   -> heredado: abre new_clip_sequence[tmp_id],
++        #                                        es decir SIEMPRE el prefijo del clip,
++        #                                        ignorando la ventana temporal calculada.
++        #                     correct_window  -> abre el frame que el sampler eligio.
++        #
++        #   RTN_PRECOMPUTED_LQ = 0            -> heredado: en train re-degrada el GT online
++        #                                        (el flag use_precomputed_lq_in_train del
++        #                                        YAML NO existe en este loader).
++        #                        1            -> rama congelada real: abre el LQ emparejado.
++        _frame_mode = os.environ.get('RTN_FRAME_INDEX', 'legacy_prefix')
++        _use_pre = os.environ.get('RTN_PRECOMPUTED_LQ', '0') != '0' and self.is_train
++
++        def _name_for(tmp_id, frame):
++            if _frame_mode == 'correct_window':
++                return f'{frame:08d}.png'
++            return new_clip_sequence[tmp_id]
++
+         for tmp_id, frame in enumerate(frame_list):
+ 
+             # img_gt_path = os.path.join(current_gt_root, clip_name, f'{frame:05d}.png')
+-            img_gt_path = os.path.join(current_gt_root, clip_name, new_clip_sequence[tmp_id])
++            img_gt_path = os.path.join(current_gt_root, clip_name, _name_for(tmp_id, frame))
+             img_gt = cv2.imread(img_gt_path)
+             img_gt = img_gt.astype(np.float32) / 255.
+             img_gts.append(img_gt)
+ 
+-            if not self.is_train:
+-                img_lq_path = os.path.join(current_lq_root, clip_name, new_clip_sequence[tmp_id])
++            if (not self.is_train) or _use_pre:
++                img_lq_path = os.path.join(current_lq_root, clip_name, _name_for(tmp_id, frame))
+                 img_lq = cv2.imread(img_lq_path)
+                 img_lq = img_lq.astype(np.float32) / 255.
+                 img_lqs.append(img_lq)
+ 
+         if self.is_train:
+-            img_lqs = img_gts
+-            img_gts, img_lqs = paired_random_crop(img_gts, img_lqs, gt_size_w, gt_size_h, self.scale, clip_name)
+-            img_lqs, img_gts = degradation_video_list_4(img_gts, texture_url=self.data_config['texture_template'])
++            if _use_pre:
++                # Rama congelada: LQ y GT emparejados, mismo crop, SIN re-degradar
++                # y SIN volver a afilar un GT que ya viene afilado del banco.
++                img_gts, img_lqs = paired_random_crop(img_gts, img_lqs, gt_size_w, gt_size_h, self.scale, clip_name)
++            else:
++                img_lqs = img_gts
++                img_gts, img_lqs = paired_random_crop(img_gts, img_lqs, gt_size_w, gt_size_h, self.scale, clip_name)
++                img_lqs, img_gts = degradation_video_list_4(img_gts, texture_url=self.data_config['texture_template'])
+         else:
+             for i in range(len(img_gts)):
+                 # img_gts[i] = cv2.resize(img_gts[i], (gt_size_w, gt_size_h), interpolation = cv2.INTER_AREA)
+@@ -484,14 +514,15 @@ class Film_dataset_4(data.Dataset): ## 4 for REDS dataset + resize by 2
+             ## Now: Append the first frame name, then load all frames based on the clip length
+             self.lq_frames = getfolderlist(self.lq_root)
+             self.gt_frames = getfolderlist(self.gt_root)
+-            # self.lq_frames = []
+-            # self.gt_frames = []
+-            # for i in range(len(self.lq_folders))
+-            #     val_frame_list_this = sorted(os.listdir(self.lq_folders[i]))
+-            #     first_frame_name = val_frame_list_this[0]
+-            #     clip_length = len(val_frame_list_this)
+-            #     self.lq_frames.append((os.path.join(self.lq_folders[i],f'{first_frame_name:08d}.png'),clip_length))
+-            #     self.gt_frames.append((os.path.join(self.gt_folders[i],f'{first_frame_name:08d}.png'),clip_length))
++            # Keep only clips that exist in both GT and LQ (GT may have fewer clips than LQ)
++            if len(self.lq_frames) != len(self.gt_frames):
++                gt_clip_names = {os.path.basename(os.path.dirname(p)) for p, _ in self.gt_frames}
++                lq_clip_names = {os.path.basename(os.path.dirname(p)) for p, _ in self.lq_frames}
++                common = gt_clip_names & lq_clip_names
++                self.lq_frames = [(p, n) for p, n in self.lq_frames
++                                  if os.path.basename(os.path.dirname(p)) in common]
++                self.gt_frames = [(p, n) for p, n in self.gt_frames
++                                  if os.path.basename(os.path.dirname(p)) in common]
+ 
+         # temporal augmentation configs
+         self.interval_list = data_config['interval_list']
+diff --git a/VP_code/main_gan.py b/VP_code/main_gan.py
+index f480d49..d98bb9a 100644
+--- a/VP_code/main_gan.py
++++ b/VP_code/main_gan.py
+@@ -19,12 +19,10 @@ def prepare(config, opts):
+     config['path']['root'] = os.path.abspath(os.path.join(__file__, os.path.pardir, os.path.pardir))
+     config['path']['experiments_root'] = os.path.join(config['path']['root'], 'OUTPUT', opts.name)
+     config['path']['models'] = os.path.join(config['path']['experiments_root'], 'models')
+-    config['path']['log'] = config['path']['experiments_root'] 
++    config['path']['log'] = config['path']['experiments_root']
+     config['path']['visualization'] = os.path.join(config['path']['experiments_root'], 'visualization')
+-    ## Creat experimental folder
+     mkdir_and_rename(config['path']['experiments_root'])
+     os.makedirs(config['path']['models'],exist_ok=True)
+-    ## TODO: creat other folders
+     return config
+ 
+ def main_worker(gpu, config, opts):
+@@ -63,7 +61,7 @@ if __name__=='__main__':
+     parser.add_argument('--fix_iter',type=int,default=5000,help='The iteration number of fixed flow-estimation network')
+     parser.add_argument('--fix_flow_estimator',action='store_true',help='Do not finetune the flow network')
+     parser.add_argument('--which_gan',type=str,default='hinge',help=' nsgan | lsgan | hinge')
+-    parser.add_argument('--flow_path',type=str,default='pretrained_models/network-sintel-final.pytorch',help='the pretrainde model path of flow estimation')    
++    parser.add_argument('--flow_path',type=str,default='pretrained_models/network-sintel-final.pytorch',help='the pretrainde model path of flow estimation')
+ 
+     ## DDP
+     parser.add_argument('--nodes',type=int,default=1,help='how many machines')
+diff --git a/VP_code/test.py b/VP_code/test.py
+index 5a638dd..bf0b3ca 100644
+--- a/VP_code/test.py
++++ b/VP_code/test.py
+@@ -1,5 +1,7 @@
+ import sys
+ import os
++import hashlib
++import json
+ import cv2
+ import time
+ import math
+@@ -14,6 +16,7 @@ from collections import OrderedDict
+ from functools import partial
+ import argparse
+ import yaml
++from pathlib import Path
+ 
+ sys.path.append(os.path.dirname(sys.path[0]))
+ 
+@@ -34,13 +37,87 @@ from torch.nn import DataParallel
+ import torchvision.utils as vutils
+ 
+ 
++def sha256_file(path, chunk_size=1024 * 1024):
++    digest = hashlib.sha256()
++    with open(path, 'rb') as handle:
++        while True:
++            chunk = handle.read(chunk_size)
++            if not chunk:
++                break
++            digest.update(chunk)
++    return digest.hexdigest()
++
++
++def tensor_state_digest(state_dict):
++    """Canonical digest of loaded tensor names, dtypes, shapes and bytes."""
++    digest = hashlib.sha256()
++    for name, tensor in sorted(state_dict.items()):
++        value = tensor.detach().cpu().contiguous()
++        digest.update(name.encode('utf-8'))
++        digest.update(str(value.dtype).encode('ascii'))
++        digest.update(json.dumps(list(value.shape), separators=(',', ':')).encode('ascii'))
++        # flatten() first: a 0-dim tensor cannot be reinterpreted as bytes,
++        # because there is no dimension to expand into the wider element count.
++        # BatchNorm's num_batches_tracked is exactly that -- a scalar int64 --
++        # so digesting any real checkpoint hits this without the flatten.
++        digest.update(value.flatten().view(torch.uint8).numpy().tobytes())
++    return digest.hexdigest()
++
++
++def write_json_atomic(path, value):
++    path = Path(path)
++    path.parent.mkdir(parents=True, exist_ok=True)
++    temporary = path.with_name(path.name + '.tmp')
++    with temporary.open('w') as handle:
++        json.dump(value, handle, indent=2, sort_keys=True)
++        handle.write('\n')
++        handle.flush()
++        os.fsync(handle.fileno())
++    os.replace(temporary, path)
++
++
++def cuda_runtime_snapshot():
++    return {
++        'torch_version': torch.__version__,
++        'cuda_runtime': torch.version.cuda,
++        'cuda_available': torch.cuda.is_available(),
++        'cudnn_version': torch.backends.cudnn.version(),
++        'cudnn_benchmark': torch.backends.cudnn.benchmark,
++        'cudnn_deterministic': torch.backends.cudnn.deterministic,
++        'cudnn_allow_tf32': getattr(torch.backends.cudnn, 'allow_tf32', None),
++        'cuda_matmul_allow_tf32': getattr(torch.backends.cuda.matmul, 'allow_tf32', None),
++    }
++
++
++def require_finite_tensor(value, context):
++    """Fail before image conversion can hide NaN/Inf values."""
++    if not torch.is_tensor(value):
++        raise RuntimeError(f'{context} is not a torch tensor')
++    if not bool(torch.isfinite(value).all().item()):
++        raise RuntimeError(f'non-finite tensor values in {context}')
++    return value
++
++
+ 
+ def Load_model(opts,config_dict):
+ 
+     net = importlib.import_module('VP_code.models.' + opts.model_name)
+     netG = net.Video_Backbone()
+-    model_path = os.path.join('OUTPUT',opts.name,'models','net_G_{}.pth'.format(str(opts.which_iter).zfill(5)))
+-    checkpoint = torch.load(model_path)
++    model_path = (
++        os.path.abspath(opts.model_path)
++        if opts.model_path
++        else os.path.join(
++            'OUTPUT',
++            opts.name,
++            'models',
++            'net_G_{}.pth'.format(str(opts.which_iter).zfill(5)),
++        )
++    )
++    checkpoint = (
++        torch.load(model_path, map_location='cpu')
++        if opts.strict_fullref
++        else torch.load(model_path)
++    )
+     netG.load_state_dict(checkpoint['netG'])
+     netG.cuda()
+     print("Finish loading model ...")
+@@ -69,6 +146,8 @@ def validation(opts, config_dict, loaded_model, val_loader):
+     loaded_model.eval()
+     # test_clip_par_folder = config_dict['datasets']['val']['dataroot_lq'].split('/')[-1]
+ 
++    strict_written = set()
++    strict_clips = set()
+ 
+     for val_data in val_loader:  ### Once load all frames
+ 
+@@ -80,6 +159,23 @@ def validation(opts, config_dict, loaded_model, val_loader):
+         test_clip_par_folder = val_data['video_name'][0]  ## The video name
+ 
+         frame_name_list = val_data['name_list']
++        if opts.strict_fullref:
++            require_finite_tensor(val_data['lq'], f'{clip_name}/LQ input')
++            require_finite_tensor(val_data['gt'], f'{clip_name}/GT input')
++            expected_clip = f'{len(strict_clips):03d}'
++            if clip_name != expected_clip:
++                raise RuntimeError(
++                    f'strict clip order/name mismatch: got {clip_name}, '
++                    f'expected {expected_clip}'
++                )
++            expected_len = 100 if int(clip_name) < 12 else 60
++            if all_len != expected_len or len(frame_name_list) != expected_len:
++                raise RuntimeError(
++                    f'strict frame count mismatch for {clip_name}: '
++                    f'all_len={all_len}, names={len(frame_name_list)}, '
++                    f'expected={expected_len}'
++                )
++            strict_clips.add(clip_name)
+ 
+         part_output=None
+         for i in range(0,all_len,opts.temporal_stride):
+@@ -96,6 +192,11 @@ def validation(opts, config_dict, loaded_model, val_loader):
+ 
+             with torch.no_grad():
+                 part_output = loaded_model(part_lq)
++            if opts.strict_fullref:
++                require_finite_tensor(
++                    part_output,
++                    f'{clip_name}/model output at temporal offset {i}',
++                )
+             
+             if i == 0:
+                 all_output.append(part_output.detach().cpu().squeeze(0))
+@@ -110,12 +211,23 @@ def validation(opts, config_dict, loaded_model, val_loader):
+         #############
+ 
+         val_output = torch.cat(all_output, dim=0)
++        if opts.strict_fullref:
++            require_finite_tensor(val_output, f'{clip_name}/assembled model output')
++        if opts.strict_fullref and len(val_output) != all_len:
++            raise RuntimeError(
++                f'strict temporal output length mismatch for {clip_name}: '
++                f'got {len(val_output)}, expected {all_len}'
++            )
+         gt = val_data['gt'].squeeze(0)
+         lq = val_data['lq'].squeeze(0)
+         if config_dict['datasets']['val']['normalizing']:
+             val_output = (val_output + 1)/2
+             gt = (gt + 1)/2
+             lq = (lq + 1)/2
++        if opts.strict_fullref:
++            require_finite_tensor(val_output, f'{clip_name}/normalized model output')
++            require_finite_tensor(gt, f'{clip_name}/normalized GT')
++            require_finite_tensor(lq, f'{clip_name}/normalized LQ')
+         torch.cuda.empty_cache()
+ 
+         gt_imgs = []
+@@ -126,20 +238,52 @@ def validation(opts, config_dict, loaded_model, val_loader):
+         
+         ### Save the image
+         for id, sr_img in enumerate(sr_imgs):
+-            save_place = os.path.join(opts.save_place,opts.name,'test_results_'+str(opts.temporal_length)+"_"+str(opts.which_iter), test_clip_par_folder, clip_name, frame_name_list[id][0])
++            frame_entry = frame_name_list[id]
++            frame_file = (
++                frame_entry[0]
++                if isinstance(frame_entry, (list, tuple))
++                else frame_entry
++            )
++            frame_file = str(frame_file)
++            if opts.strict_fullref:
++                expected_file = f'{id:08d}.png'
++                if frame_file != expected_file:
++                    raise RuntimeError(
++                        f'strict frame name mismatch for {clip_name}: '
++                        f'got {frame_file}, expected {expected_file}'
++                    )
++                key = (clip_name, os.path.splitext(frame_file)[0])
++                if key in strict_written:
++                    raise RuntimeError(f'duplicate strict output key: {key}')
++                if (
++                    sr_img.dtype != np.uint8
++                    or sr_img.ndim != 3
++                    or sr_img.shape != (368, 640, 3)
++                ):
++                    raise RuntimeError(
++                        f'invalid strict output geometry/type for {key}: '
++                        f'shape={sr_img.shape}, dtype={sr_img.dtype}'
++                    )
++                strict_written.add(key)
++            save_place = os.path.join(opts.save_place,opts.name,'test_results_'+str(opts.temporal_length)+"_"+str(opts.which_iter), test_clip_par_folder, clip_name, frame_file)
+             dir_name = os.path.abspath(os.path.dirname(save_place))
+             os.makedirs(dir_name, exist_ok=True)
+-            cv2.imwrite(save_place,sr_img)
++            if opts.strict_fullref and os.path.exists(save_place):
++                raise RuntimeError(f'refusing to overwrite strict output: {save_place}')
++            write_ok = cv2.imwrite(save_place,sr_img)
++            if opts.strict_fullref and not write_ok:
++                raise RuntimeError(f'cv2.imwrite failed: {save_place}')
+ 
+         ### To Video directly TODO: currently only support 1-depth sub-folder test clip [√]
+-        if test_clip_par_folder==os.path.basename(opts.input_video_url):
+-            input_clip_url = os.path.join(opts.input_video_url, clip_name)
+-        else:
+-            input_clip_url = os.path.join(opts.input_video_url, test_clip_par_folder, clip_name)
+-        
+-        restored_clip_url = os.path.join(opts.save_place, opts.name, 'test_results_'+str(opts.temporal_length)+"_"+str(opts.which_iter), test_clip_par_folder, clip_name)
+-        video_save_url = os.path.join(opts.save_place, opts.name, 'test_results_'+str(opts.temporal_length)+"_"+str(opts.which_iter), test_clip_par_folder, clip_name+'.avi')
+-        frame_to_video(input_clip_url, restored_clip_url, video_save_url)
++        if not opts.strict_fullref:
++            if test_clip_par_folder==os.path.basename(opts.input_video_url):
++                input_clip_url = os.path.join(opts.input_video_url, clip_name)
++            else:
++                input_clip_url = os.path.join(opts.input_video_url, test_clip_par_folder, clip_name)
++            
++            restored_clip_url = os.path.join(opts.save_place, opts.name, 'test_results_'+str(opts.temporal_length)+"_"+str(opts.which_iter), test_clip_par_folder, clip_name)
++            video_save_url = os.path.join(opts.save_place, opts.name, 'test_results_'+str(opts.temporal_length)+"_"+str(opts.which_iter), test_clip_par_folder, clip_name+'.avi')
++            frame_to_video(input_clip_url, restored_clip_url, video_save_url)
+         ### 
+ 
+         if calculate_metric:
+@@ -160,6 +304,18 @@ def validation(opts, config_dict, loaded_model, val_loader):
+ 
+         print(log_str)
+ 
++    if opts.strict_fullref:
++        expected_clips = {f'{index:03d}' for index in range(20)}
++        if strict_clips != expected_clips or len(strict_written) != 1680:
++            raise RuntimeError(
++                'strict output inventory mismatch: '
++                f'clips={sorted(strict_clips)}, frames={len(strict_written)}'
++            )
++    return {
++        'n_clips': len(strict_clips) if opts.strict_fullref else len(val_loader),
++        'n_frames': len(strict_written) if opts.strict_fullref else None,
++    }
++
+ 
+ if __name__ == '__main__':
+ 
+@@ -172,17 +328,96 @@ if __name__ == '__main__':
+     parser.add_argument('--temporal_length',type=int,default=15,help='How many frames should be processed in one forward')
+     parser.add_argument('--temporal_stride',type=int,default=3,help='Stride value while sliding window')
+     parser.add_argument('--save_place',type=str,default='OUTPUT',help='save place')
++    parser.add_argument('--config_path',type=str,default='',help='explicit read-only YAML path')
++    parser.add_argument('--model_path',type=str,default='',help='explicit checkpoint path')
++    parser.add_argument('--strict-fullref',dest='strict_fullref',action='store_true',
++                        help='fail closed on the frozen 20-clip/1680-frame benchmark')
++    parser.add_argument('--runtime_provenance',type=str,default='',
++                        help='atomic JSON written after a successful strict run')
+ 
+     opts = parser.parse_args()
+ 
+-    with open(os.path.join('./configs',opts.name+'.yaml'), 'r') as stream:
++    config_path = os.path.abspath(
++        opts.config_path if opts.config_path else os.path.join('./configs',opts.name+'.yaml')
++    )
++    model_path = os.path.abspath(
++        opts.model_path
++        if opts.model_path
++        else os.path.join(
++            'OUTPUT',
++            opts.name,
++            'models',
++            'net_G_{}.pth'.format(str(opts.which_iter).zfill(5)),
++        )
++    )
++    if opts.strict_fullref:
++        if not opts.config_path or not opts.model_path or not opts.runtime_provenance:
++            raise SystemExit(
++                '--strict-fullref requires --config_path, --model_path and '
++                '--runtime_provenance'
++            )
++        if opts.temporal_length != 15 or opts.temporal_stride != 3:
++            raise SystemExit(
++                '--strict-fullref requires temporal_length=15 and temporal_stride=3'
++            )
++        if not os.path.isfile(config_path) or not os.path.isfile(model_path):
++            raise SystemExit(
++                f'strict config/checkpoint missing: {config_path}, {model_path}'
++            )
++        strict_root = os.path.join(
++            os.path.abspath(opts.save_place),
++            opts.name,
++            'test_results_'+str(opts.temporal_length)+"_"+str(opts.which_iter),
++        )
++        if os.path.exists(strict_root):
++            raise SystemExit(f'refusing existing strict output root: {strict_root}')
++
++    with open(config_path, 'r') as stream:
+         config_dict = yaml.safe_load(stream)
+ 
+     config_dict['datasets']['val']['dataroot_gt'] = opts.gt_video_url
+     config_dict['datasets']['val']['dataroot_lq'] = opts.input_video_url
+     config_dict['val']['val_frame_num'] = opts.temporal_length
+ 
++    config_hash_before = sha256_file(config_path) if opts.strict_fullref else None
++    model_hash_before = sha256_file(model_path) if opts.strict_fullref else None
++    runtime_before = cuda_runtime_snapshot() if opts.strict_fullref else None
+     loaded_model = Load_model(opts,config_dict)
++    model_state_before = (
++        tensor_state_digest(loaded_model.state_dict()) if opts.strict_fullref else None
++    )
+     val_loader = Load_dataset(opts,config_dict)
+ 
+-    validation(opts,config_dict,loaded_model,val_loader)
++    strict_stats = validation(opts,config_dict,loaded_model,val_loader)
++    if opts.strict_fullref:
++        model_state_after = tensor_state_digest(loaded_model.state_dict())
++        config_hash_after = sha256_file(config_path)
++        model_hash_after = sha256_file(model_path)
++        runtime_after = cuda_runtime_snapshot()
++        if config_hash_after != config_hash_before:
++            raise RuntimeError('strict config changed during inference')
++        if model_hash_after != model_hash_before:
++            raise RuntimeError('strict checkpoint changed during inference')
++        if model_state_after != model_state_before:
++            raise RuntimeError('loaded strict model state changed during inference')
++        if runtime_after != runtime_before:
++            raise RuntimeError('CUDA/cuDNN/TF32 runtime flags changed during inference')
++        write_json_atomic(
++            opts.runtime_provenance,
++            {
++                'schema': 'rtn-strict-fullref-runtime-v1',
++                'config': {'path': config_path, 'sha256': config_hash_before},
++                'checkpoint': {'path': model_path, 'sha256': model_hash_before},
++                'loaded_model_state_sha256': model_state_before,
++                'runtime_flags': runtime_before,
++                'environment': {
++                    'RTN_FRAME_INDEX': os.environ.get('RTN_FRAME_INDEX'),
++                    'RTN_PRECOMPUTED_LQ': os.environ.get('RTN_PRECOMPUTED_LQ'),
++                    'CUDA_VISIBLE_DEVICES': os.environ.get('CUDA_VISIBLE_DEVICES'),
++                },
++                'temporal_length': opts.temporal_length,
++                'temporal_stride': opts.temporal_stride,
++                'output_geometry': {'width': 640, 'height': 368, 'channels': 3},
++                'inventory': strict_stats,
++            },
++        )
+diff --git a/VP_code/trainer_gan.py b/VP_code/trainer_gan.py
+index 7e43aba..e88c334 100644
+--- a/VP_code/trainer_gan.py
++++ b/VP_code/trainer_gan.py
+@@ -82,6 +82,12 @@ class Trainer():
+ 
+         num_iter_per_epoch = len(self.train_dataset) / (config['datasets']['train']['batch_size_per_gpu'] * self.opts.world_size)
+         self.total_iters = self.opts.epoch * num_iter_per_epoch
++        configured_max_iters = config.get('trainer', {}).get('max_iters')
++        if configured_max_iters is not None:
++            self.total_iters = int(configured_max_iters)
++            if self.total_iters <= 0:
++                raise ValueError('trainer.max_iters must be a positive integer.')
++        self.total_epochs = max(1, int(math.ceil(self.total_iters / num_iter_per_epoch)))
+ 
+         # print(config['datasets']['train']['batch_size_per_gpu'])
+         self.logger.info(
+@@ -90,7 +96,8 @@ class Trainer():
+             f"\n\tBatch size per gpu: {config['datasets']['train']['batch_size_per_gpu']}"
+             f'\n\tWorld size (gpu number): {self.opts.world_size}'
+             f'\n\tRequire iter number per epoch: {num_iter_per_epoch}'
+-            f'\n\tTotal epochs: {self.opts.epoch}; iters: {self.total_iters}.')
++            f'\n\tConfigured epochs (--epoch): {self.opts.epoch}'
++            f'\n\tEffective epochs: {self.total_epochs}; iters: {self.total_iters}.')
+         self.logger.info(
+             '\nValidation statistics:'
+             f"\n\tNumber of val images/folders in {config['datasets']['val']['name']}: "f'{len(self.val_dataset)}')
+@@ -112,11 +119,11 @@ class Trainer():
+         self.print_network(self.netD, "Discriminator")
+ 
+         self.setup_optimizers()
+-        
++
+         if config['distributed']:
+             ### TODO: modify to local rank [√]
+-            # self.netG = DDP(self.netG, device_ids=[opts.global_rank], output_device=opts.global_rank, broadcast_buffers=True) 
+-            self.netG = DDP(self.netG, device_ids=[opts.local_rank],find_unused_parameters=True)           
++            # self.netG = DDP(self.netG, device_ids=[opts.global_rank], output_device=opts.global_rank, broadcast_buffers=True)
++            self.netG = DDP(self.netG, device_ids=[opts.local_rank],find_unused_parameters=True)
+             self.netD = DDP(self.netD, device_ids=[opts.local_rank])
+ 
+     def print_network(self, net, model_name):
+@@ -432,7 +439,8 @@ class Trainer():
+         data_time, iter_time = time.time(), time.time()
+         start_time = time.time()
+ 
+-        for epoch in range(self.epoch):
++        stop_training = False
++        for epoch in range(self.total_epochs):
+ 
+             ## Reset the status
+             self.train_sampler.set_epoch(epoch)
+@@ -441,12 +449,18 @@ class Trainer():
+             # random.seed(previous_seed+epoch)
+ 
+             for data in self.train_loader:
++                if self.iteration >= self.total_iters:
++                    stop_training = True
++                    break
++
+                 data_time = time.time() - data_time
+ 
+                 lq, gt = data['lq'].cuda(), data['gt'].cuda()
+                 self.iteration+=1
+                 self.optimize_parameters(lq, gt, self.iteration)
+                 iter_time = time.time() - iter_time
++                saved_this_iter = False
++                validated_this_iter = False
+ 
+                 if self.iteration % self.config['logger']['print_freq']==0 and self.opts.global_rank==0:
+                     log_vars = {'epoch': epoch, 'iter': self.iteration}
+@@ -458,15 +472,29 @@ class Trainer():
+                 if self.iteration % self.config['logger']['save_checkpoint_freq']==0 and self.opts.global_rank==0:
+                     self.logger.info('Saving models and training states.')
+                     self.save_model(epoch, self.iteration)
++                    saved_this_iter = True
+ 
+ 
+                 if self.iteration % self.config['val']['val_freq']==0 and self.opts.global_rank==0:
+                     self.validation()
++                    validated_this_iter = True
++
++                if self.iteration >= self.total_iters:
++                    if self.opts.global_rank == 0:
++                        if not saved_this_iter:
++                            self.logger.info('Saving models and training states.')
++                            self.save_model(epoch, self.iteration)
++                        if not validated_this_iter and self.config.get('val'):
++                            self.validation()
++                        self.logger.info(f'Reached target iteration {self.total_iters}. Stopping training.')
++                    stop_training = True
++                    break
+ 
+                 data_time = time.time()
+                 iter_time = time.time()
+ 
+-
++            if stop_training:
++                break
+             if epoch > self.config['trainer']['nepoch_steady']:
+                 self.update_learning_rate()
+ 
+diff --git a/VP_code/utils/data_util.py b/VP_code/utils/data_util.py
+index a5cf73f..7dbef1e 100644
+--- a/VP_code/utils/data_util.py
++++ b/VP_code/utils/data_util.py
+@@ -1,4 +1,5 @@
+ import cv2
++import numpy as np
+ import random
+ import torch
+ 
+@@ -134,6 +135,7 @@ def augment(imgs, hflip=True, rotation=True, flows=None, return_status=False):
+     rot90 = rotation and random.random() < 0.5
+ 
+     def _augment(img):
++        img = np.ascontiguousarray(img)
+         if hflip:  # horizontal
+             cv2.flip(img, 1, img)
+         if vflip:  # vertical

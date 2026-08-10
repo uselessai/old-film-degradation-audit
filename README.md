@@ -16,11 +16,30 @@ read.
 
 ## Release status
 
-This working tree prepares **v0.1.2**. The currently deposited version at
-[doi:10.5281/zenodo.21647577](https://doi.org/10.5281/zenodo.21647577) is
-**v0.1.1** and does not contain the v0.1.2 corrections until a new Zenodo
-version is published. No current DOI should be presented as evidence for these
-unpublished working-tree changes.
+This tree is **v1.2.1**, and from this release the git tag carries the version:
+tag `v1.2.1` is version 1.2.1, and it will stay that way.
+
+The history before that does not, and the honest version is short. Tags `v0.1.0`
+and `v0.1.1` predate the change. Tag **`v1.2.0`**, deposited at
+[doi:10.5281/zenodo.21876583](https://doi.org/10.5281/zenodo.21876583), shipped
+with its metadata still declaring `0.1.2` and with this section still saying the
+corrections were an unpublished working-tree candidate --- so a published
+deposit described itself as unpublished. Nothing in the *data* of that release
+is wrong; what was wrong is what it said about itself. v1.2.1 changes only that,
+and it is a separate release rather than a rewritten tag, because rewriting a
+published tag is worse than correcting it in the open.
+
+| Version | Tag | DOI | What it is |
+|---|---|---|---|
+| 0.1.1 | `v0.1.1` | [10.5281/zenodo.21647577](https://doi.org/10.5281/zenodo.21647577) | Superseded |
+| 1.2.0 | `v1.2.0` | [10.5281/zenodo.21876583](https://doi.org/10.5281/zenodo.21876583) | The corrections, with stale self-description |
+| **1.2.1** | **`v1.2.1`** | *minted on release* | **Current. Cite this one** |
+
+Do not confuse this deposit with
+[doi:10.5281/zenodo.21876590](https://doi.org/10.5281/zenodo.21876590), which
+was minted the same day under an identical tag name and is the
+`treatment-identity` package --- the instrument. This repository is the
+experimental record.
 
 ## Layout
 

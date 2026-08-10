@@ -26,6 +26,9 @@ from pathlib import Path, PurePosixPath
 
 
 ROOT = Path(sys.argv[1]).resolve()
+
+#: The version this tree is. The git tag must be "v" + this string.
+RELEASE_VERSION = "1.2.1"
 E19 = ROOT / "data" / "e19"
 ERRORS: list[str] = []
 PASSES: list[str] = []
@@ -110,10 +113,18 @@ def section(label: str, function) -> None:
 
 
 def verify_release_version() -> None:
+    # Pinned to a literal on purpose: this check exists to FAIL on a version
+    # bump, so that CITATION.cff, the changelog, the README release status and
+    # the tag are updated in one commit instead of drifting apart. It did not
+    # fail loudly enough on 2026-08-10 -- the v1.2.0 release shipped with this
+    # file still declaring 0.1.2, so a published deposit described itself as an
+    # unpublished working-tree candidate. Hence RELEASE_VERSION below: one
+    # place to change, and the tag must match it.
     citation = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
-    require(re.search(r'^version:\s*["\']0\.1\.2["\']\s*$', citation, re.M) is not None,
-            "CITATION.cff does not identify the v0.1.2 candidate")
-    passed("release metadata identifies the v0.1.2 working-tree candidate")
+    require(re.search(rf'^version:\s*["\']{re.escape(RELEASE_VERSION)}["\']\s*$',
+                      citation, re.M) is not None,
+            f"CITATION.cff does not identify {RELEASE_VERSION}")
+    passed(f"release metadata identifies {RELEASE_VERSION}")
 
 
 def verify_e18() -> None:

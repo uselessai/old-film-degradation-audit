@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use these measurements or scripts, please cite the article."
 title: "Audit of synthetic degradation pipelines in old-film restoration: experiments and measurements"
-version: "0.1.2"
+version: "1.2.1"
 abstract: >-
   Experiments, per-clip measurements, treatment certificates and analysis code
   for an audit of the degradation pipelines used by the RTN / RRTN / MambaOFR /

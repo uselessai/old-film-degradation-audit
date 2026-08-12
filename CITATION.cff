@@ -10,6 +10,10 @@ abstract: >-
 type: dataset
 license: CC-BY-4.0
 repository-code: "https://github.com/uselessai/old-film-degradation-audit"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.21896314"
+    description: "Version 1.3.0 archive"
 keywords:
   - film restoration
   - synthetic degradation

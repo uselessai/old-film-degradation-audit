@@ -37,7 +37,7 @@ published tag is worse than correcting it in the open.
 | 0.1.1 | `v0.1.1` | [10.5281/zenodo.21647577](https://doi.org/10.5281/zenodo.21647577) | Superseded |
 | 1.2.0 | `v1.2.0` | [10.5281/zenodo.21876583](https://doi.org/10.5281/zenodo.21876583) | The corrections, with stale self-description |
 | 1.2.1 | `v1.2.1` | *release metadata correction* | Superseded by the corpus release |
-| **1.3.0** | **`v1.3.0`** | *minted on release* | **Current; includes `documentary_audit/`** |
+| **1.3.0** | **`v1.3.0`** | [10.5281/zenodo.21896314](https://doi.org/10.5281/zenodo.21896314) | **Current; includes `documentary_audit/`** |
 
 Do not confuse this deposit with
 [doi:10.5281/zenodo.21876590](https://doi.org/10.5281/zenodo.21876590), which

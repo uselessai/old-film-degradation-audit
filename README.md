@@ -16,8 +16,11 @@ read.
 
 ## Release status
 
-This tree is **v1.2.1**, and from this release the git tag carries the version:
-tag `v1.2.1` is version 1.2.1, and it will stay that way.
+This tree is **v1.3.0**. It adds the executable documentary corpus behind the
+four `UNDECL` decisions: four publications, commit-specific README snapshots,
+deterministic text extractions, search and decision logs, hashes and a verifier.
+From v1.2.1 onward the git tag carries the version and published tags are not
+rewritten.
 
 The history before that does not, and the honest version is short. Tags `v0.1.0`
 and `v0.1.1` predate the change. Tag **`v1.2.0`**, deposited at
@@ -33,7 +36,8 @@ published tag is worse than correcting it in the open.
 |---|---|---|---|
 | 0.1.1 | `v0.1.1` | [10.5281/zenodo.21647577](https://doi.org/10.5281/zenodo.21647577) | Superseded |
 | 1.2.0 | `v1.2.0` | [10.5281/zenodo.21876583](https://doi.org/10.5281/zenodo.21876583) | The corrections, with stale self-description |
-| **1.2.1** | **`v1.2.1`** | *minted on release* | **Current. Cite this one** |
+| 1.2.1 | `v1.2.1` | *release metadata correction* | Superseded by the corpus release |
+| **1.3.0** | **`v1.3.0`** | *minted on release* | **Current; includes `documentary_audit/`** |
 
 Do not confuse this deposit with
 [doi:10.5281/zenodo.21876590](https://doi.org/10.5281/zenodo.21876590), which
@@ -53,6 +57,7 @@ experimental record.
 | `recipes/` | The test-set generation script with its deterministic per-clip seeds, and the frozen evaluation and cross-training drivers |
 | `environment_pip_freeze.txt` | Lockfile of the single environment every training and evaluation ran under |
 | `docs/` | Notes on reproduction and on what is and is not included here |
+| `documentary_audit/` | Frozen publication/README corpus for the four `UNDECL` decisions, extracted text, search and decision logs, SHA-256 manifest and executable verifier |
 | `archive/e19_protocol_snapshot_1.0.2/` | The complete source tree of the protocol version that certified E19, all 29 files with digests — the instrument changed afterwards, and both states are kept |
 | `archive/e19_campaign_source/` | Byte-exact snapshots of the E19 launcher and evaluator that the strict provenance record hashed; active v0.1.2 scripts correct their narrative but are not substituted for historical bytes |
 | `archive/superseded/` | Code that was replaced, with the reason. Nothing is deleted; nothing here should be run |

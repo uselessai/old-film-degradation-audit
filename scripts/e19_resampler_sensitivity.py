@@ -1,5 +1,5 @@
 #!/usr/bin/env python
-"""Does E19's LPIPS reversal depend on the resampler that undoes the squeeze?
+"""Does E19's LPIPS reversal depend on the native-grid resampler?
 
 ``e19_geometry_sensitivity.py`` re-scores E19 in the ground truth's native
 geometry and finds that all three paired LPIPS differences change sign. That
@@ -27,6 +27,7 @@ geometry rather than of the resampler. If it does not, the article must say so.
 
     python e19_resampler_sensitivity.py            # score and write the CSV
     python e19_resampler_sensitivity.py --check    # verify the CSV is current
+    python e19_resampler_sensitivity.py --manifest-only --project-root PATH
 """
 
 from __future__ import annotations
@@ -59,15 +60,92 @@ RESAMPLERS = {
     "INTER_LANCZOS4": cv2.INTER_LANCZOS4,
 }
 TOL = {"PSNR": 5e-3, "SSIM": 5e-5, "LPIPS": 5e-5, "DISTS": 5e-5}
+EXPECTED_OUTPUT_HW = (368, 640)
+EXPECTED_REFERENCE_HW = (180, 320)
+
+
+def configure_project(project_root: Path) -> None:
+    """Resolve large, unbundled inputs from an explicit experiment root."""
+    global PROJECT, RESULTS, INFERENCE, GT_ROOT, FROZEN
+    PROJECT = Path(project_root).resolve()
+    RESULTS = PROJECT / "metricas" / "fair_eval" / "e19_prefix_vs_window_strict_v1"
+    INFERENCE = RESULTS / "inference"
+    GT_ROOT = PROJECT / "dataset" / "fair_testset" / "GT"
+    FROZEN = RESULTS / "e19_paired_deltas_by_seed.csv"
 
 
 def arm_dir(arm: str, seed: str) -> Path:
     """Clip root for one arm, resolved by search rather than hard-coded."""
     base = INFERENCE / f"e19_{arm}_s{seed}"
-    for candidate in sorted(base.glob("test_results_*/LQ")):
-        if candidate.is_dir():
-            return candidate
-    return base
+    candidates = [path for path in sorted(base.glob("test_results_*/LQ"))
+                  if path.is_dir()]
+    if len(candidates) != 1:
+        raise SystemExit(
+            f"expected exactly one inference root below {base}, found "
+            f"{len(candidates)}: {candidates}")
+    return candidates[0]
+
+
+def paired_manifest(root: Path) -> dict[str, list[tuple[Path, Path]]]:
+    """Return every output/reference pair, rejecting incomplete coverage."""
+    if not root.is_dir():
+        raise SystemExit(f"missing inference root: {root}")
+    if not GT_ROOT.is_dir():
+        raise SystemExit(f"missing reference root: {GT_ROOT}")
+    output_clips = {path.name: path for path in root.iterdir() if path.is_dir()}
+    reference_clips = {path.name: path for path in GT_ROOT.iterdir() if path.is_dir()}
+    if set(output_clips) != set(reference_clips):
+        missing = sorted(set(reference_clips) - set(output_clips))
+        extra = sorted(set(output_clips) - set(reference_clips))
+        raise SystemExit(f"clip manifest mismatch at {root}: missing={missing}, extra={extra}")
+    if not output_clips:
+        raise SystemExit(f"empty clip manifest at {root}")
+
+    manifest: dict[str, list[tuple[Path, Path]]] = {}
+    for clip in sorted(output_clips):
+        outputs = {path.name: path for path in output_clips[clip].glob("*.png")}
+        references = {path.name: path for path in reference_clips[clip].glob("*.png")}
+        if set(outputs) != set(references):
+            missing = sorted(set(references) - set(outputs))
+            extra = sorted(set(outputs) - set(references))
+            raise SystemExit(
+                f"frame manifest mismatch at {root}/{clip}: "
+                f"missing={missing}, extra={extra}")
+        if not outputs:
+            raise SystemExit(f"empty frame manifest at {root}/{clip}")
+        manifest[clip] = [(outputs[name], references[name]) for name in sorted(outputs)]
+    return manifest
+
+
+def load_pair(frame: Path, gt_path: Path):
+    """Read one pair and enforce the two geometry states being contrasted."""
+    out_bgr = cv2.imread(str(frame))
+    gt_bgr = cv2.imread(str(gt_path))
+    if out_bgr is None or gt_bgr is None:
+        raise SystemExit(f"unreadable pair: {frame}, {gt_path}")
+    if out_bgr.shape[:2] != EXPECTED_OUTPUT_HW:
+        raise SystemExit(
+            f"unexpected output shape at {frame}: {out_bgr.shape[:2]}, "
+            f"expected {EXPECTED_OUTPUT_HW}")
+    if gt_bgr.shape[:2] != EXPECTED_REFERENCE_HW:
+        raise SystemExit(
+            f"unexpected reference shape at {gt_path}: {gt_bgr.shape[:2]}, "
+            f"expected {EXPECTED_REFERENCE_HW}")
+    return out_bgr, gt_bgr
+
+
+def validate_manifests() -> None:
+    """Check exact pairing and image geometry without loading metric models."""
+    for seed in SEED_ORDER:
+        for arm in ARMS:
+            manifest = paired_manifest(arm_dir(arm, seed))
+            for pairs in manifest.values():
+                for frame, gt_path in pairs:
+                    load_pair(frame, gt_path)
+            frames = sum(len(pairs) for pairs in manifest.values())
+            print(f"{arm} seed {seed}: {len(manifest)} clips, {frames} paired "
+                  f"frames, output {EXPECTED_OUTPUT_HW}, reference "
+                  f"{EXPECTED_REFERENCE_HW}")
 
 
 def load_engine():
@@ -98,30 +176,18 @@ def score_frame(engine, out_bgr, gt_bgr) -> dict:
 def score_arm(engine, arm: str, seed: str) -> dict:
     """Clip-level means for one arm, under every geometry."""
     root = arm_dir(arm, seed)
-    if not root.is_dir():
-        raise SystemExit(f"missing inference root: {root}")
     geoms = ["legacy", *RESAMPLERS]
     per_clip = {g: [] for g in geoms}
-    for clip_dir in sorted(p for p in root.iterdir() if p.is_dir()):
-        gt_dir = GT_ROOT / clip_dir.name
-        if not gt_dir.is_dir():
-            continue
+    for clip, pairs in paired_manifest(root).items():
         acc = {g: [] for g in geoms}
-        for frame in sorted(clip_dir.glob("*.png")):
-            gt_path = gt_dir / frame.name
-            if not gt_path.is_file():
-                continue
-            out_bgr = cv2.imread(str(frame))
-            gt_bgr = cv2.imread(str(gt_path))
-            if out_bgr is None or gt_bgr is None:
-                continue
+        for frame, gt_path in pairs:
+            out_bgr, gt_bgr = load_pair(frame, gt_path)
             r = score_frame(engine, out_bgr, gt_bgr)
             for g in geoms:
                 acc[g].append(r[g])
         for g in geoms:
-            if acc[g]:
-                per_clip[g].append(
-                    {m: statistics.fmean(x[m] for x in acc[g]) for m in METRICS})
+            per_clip[g].append(
+                {m: statistics.fmean(x[m] for x in acc[g]) for m in METRICS})
     return {g: {m: statistics.fmean(c[m] for c in per_clip[g]) for m in METRICS}
             for g in geoms}
 
@@ -206,7 +272,16 @@ def main() -> int:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--check", action="store_true",
                     help="verify the released CSV reproduces from the frames")
+    ap.add_argument("--project-root", type=Path, default=PROJECT,
+                    help="root containing metricas/, dataset/ and herramientas/")
+    ap.add_argument("--manifest-only", action="store_true",
+                    help="verify exact clip/frame pairing without scoring metrics")
     args = ap.parse_args()
+    configure_project(args.project_root)
+
+    if args.manifest_only:
+        validate_manifests()
+        return 0
 
     rows, problems = build_rows()
     if problems:

@@ -16,12 +16,15 @@ read.
 
 ## Release status
 
-This tree is **v1.3.1**. Its data are those of v1.3.0, which added the
+This tree is **v1.3.2**. Its data are those of v1.3.0, which added the
 executable documentary corpus behind the four `UNDECL` decisions. v1.3.1 no
 longer redistributes the four publications of that corpus (they are identified
 by DOI and hash in `documentary_audit/corpus/SOURCES.md`), writes comments in
 English and study-machine paths as placeholders, and removes the scripts that
-only served the manuscript's local build.
+only served the manuscript's local build. v1.3.2 adds the stricter E19
+sensitivity scripts (exact clip and frame pairing, expected image sizes,
+`--project-root`, `--manifest-only`); on the deposited E19 outputs they pair
+all 10,080 frames, so the published tables do not change.
 From v1.2.1 onward the git tag carries the version and published tags are not
 rewritten.
 
@@ -41,7 +44,8 @@ published tag is worse than correcting it in the open.
 | 1.2.0 | `v1.2.0` | [10.5281/zenodo.21876583](https://doi.org/10.5281/zenodo.21876583) | The corrections, with stale self-description |
 | 1.2.1 | `v1.2.1` | *release metadata correction* | Superseded by the corpus release |
 | 1.3.0 | `v1.3.0` | [10.5281/zenodo.21896314](https://doi.org/10.5281/zenodo.21896314) | Adds `documentary_audit/`, with the publications |
-| **1.3.1** | **`v1.3.1`** | [10.5281/zenodo.25421223](https://doi.org/10.5281/zenodo.25421223) | **Current; the publications identified by DOI, not redistributed** |
+| 1.3.1 | `v1.3.1` | [10.5281/zenodo.25421223](https://doi.org/10.5281/zenodo.25421223) | The publications identified by DOI, not redistributed |
+| **1.3.2** | **`v1.3.2`** | *archived on Zenodo from this tag* | **Current; stricter E19 sensitivity scripts** |
 
 Do not confuse this deposit with
 [doi:10.5281/zenodo.21876590](https://doi.org/10.5281/zenodo.21876590), which

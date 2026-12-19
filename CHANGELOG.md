@@ -1,5 +1,19 @@
 # Changelog
 
+## v1.3.2 — stricter E19 sensitivity scripts
+
+- `scripts/e19_geometry_sensitivity.py` and `scripts/e19_resampler_sensitivity.py`
+  now require exact clip and frame pairing and the expected image sizes
+  (output 640x368, reference 320x180) instead of skipping what is missing,
+  take the experiment's location as `--project-root`, and offer
+  `--manifest-only` to check the pairing without scoring. The geometry script's
+  description no longer claims that resampling undoes the squeeze exactly
+  (640/320 is 2, 368/180 is about 2.044). On the deposited E19 outputs both
+  pair all 10,080 frames, so the published tables do not change.
+- `scripts/figura_ventana_temporal.py`, which only drew a manuscript figure, is
+  removed.
+- Configuration comments are in English.
+
 ## v1.3.1 — public tree tidied
 
 - The four publications of `documentary_audit/` and their extracted text are no

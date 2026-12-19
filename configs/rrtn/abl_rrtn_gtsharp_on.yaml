@@ -64,20 +64,20 @@ trainer:
   nepoch_steady: 10
   nepoch_decay: 10
   max_iters: 20000
-  early_stop_vs_target_log:  # codigo añadido 2026
+  early_stop_vs_target_log:  # added in 2026
     enabled: false
     raise_error: false
-    enforce_loss_check: false  # codigo añadido 2026
-    psnr_tolerance: 0.0  # codigo añadido 2026
-    ssim_tolerance: 0.0  # codigo añadido 2026
-    check_iters: [5000, 10000, 20000]  # codigo añadido 2026
-    custom_metric_targets:  # codigo añadido 2026
-      5000:  # codigo añadido 2026
-        PSNR: 20.5430  # codigo añadido 2026
-        SSIM: 0.6313  # codigo añadido 2026
-      10000:  # codigo añadido 2026
-        PSNR: 20.3430  # codigo añadido 2026
-        SSIM: 0.6713  # codigo añadido 2026
+    enforce_loss_check: false  # added in 2026
+    psnr_tolerance: 0.0  # added in 2026
+    ssim_tolerance: 0.0  # added in 2026
+    check_iters: [5000, 10000, 20000]  # added in 2026
+    custom_metric_targets:  # added in 2026
+      5000:  # added in 2026
+        PSNR: 20.5430  # added in 2026
+        SSIM: 0.6313  # added in 2026
+      10000:  # added in 2026
+        PSNR: 20.3430  # added in 2026
+        SSIM: 0.6713  # added in 2026
 
 logger:
   print_freq: 100
@@ -85,7 +85,7 @@ logger:
   use_tb_logger: false
 
 val:
-  val_freq: !!float 5e3  # codigo añadido 2026
+  val_freq: !!float 5e3  # added in 2026
   val_frame_num: 15
   save_img: true
 

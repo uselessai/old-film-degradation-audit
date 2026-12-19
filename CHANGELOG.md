@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased — public tree tidied
+## v1.3.1 — public tree tidied
 
 - The four publications of `documentary_audit/` and their extracted text are no
   longer redistributed. `corpus/SOURCES.md` identifies each one (authors,

@@ -28,7 +28,7 @@ from pathlib import Path, PurePosixPath
 ROOT = Path(sys.argv[1]).resolve()
 
 #: The version this tree is. The git tag must be "v" + this string.
-RELEASE_VERSION = "1.2.1"
+RELEASE_VERSION = "1.3.1"
 E19 = ROOT / "data" / "e19"
 ERRORS: list[str] = []
 PASSES: list[str] = []

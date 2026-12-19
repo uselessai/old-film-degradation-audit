@@ -41,7 +41,7 @@ published tag is worse than correcting it in the open.
 | 1.2.0 | `v1.2.0` | [10.5281/zenodo.21876583](https://doi.org/10.5281/zenodo.21876583) | The corrections, with stale self-description |
 | 1.2.1 | `v1.2.1` | *release metadata correction* | Superseded by the corpus release |
 | 1.3.0 | `v1.3.0` | [10.5281/zenodo.21896314](https://doi.org/10.5281/zenodo.21896314) | Adds `documentary_audit/`, with the publications |
-| **1.3.1** | **`v1.3.1`** | *archived on Zenodo from this tag* | **Current; the publications identified by DOI, not redistributed** |
+| **1.3.1** | **`v1.3.1`** | [10.5281/zenodo.25421223](https://doi.org/10.5281/zenodo.25421223) | **Current; the publications identified by DOI, not redistributed** |
 
 Do not confuse this deposit with
 [doi:10.5281/zenodo.21876590](https://doi.org/10.5281/zenodo.21876590), which

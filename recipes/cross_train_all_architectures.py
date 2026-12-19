@@ -2,30 +2,30 @@
 """
 cross_train_all_architectures.py
 
-Matriz 3×3 = 9 entrenamientos: cada arquitectura × cada dataset de degradación.
+3×3 matrix = 9 trainings: each architecture × each degradation dataset.
 
-  Para cada arch_train ∈ {rrtn, rtn, mamba}:
-    × arch_data=arch_train  → modo ONLINE:   GT=REDS limpio, la arch genera su LQ
-                                              en el dataloader (texture_template=noise_data).
-    × arch_data≠arch_train  → modo OFFLINE:  LQ precomputado por la pipeline nativa
-                                              de arch_data (texture_template=noise_data).
-                                              Nota: RTN/MAMBA ignoran use_precomputed_lq y
-                                              aplican degradación online de todas formas.
+  For each arch_train ∈ {rrtn, rtn, mamba}:
+    × arch_data=arch_train  → ONLINE mode:   GT=clean REDS, the arch generates its LQ
+                                              in the dataloader (texture_template=noise_data).
+    × arch_data≠arch_train  → OFFLINE mode:  LQ precomputed by the native pipeline
+                                              of arch_data (texture_template=noise_data).
+                                              Note: RTN/MAMBA ignore use_precomputed_lq and
+                                              apply online degradation anyway.
 
-Datasets precomputados (offline, uno por arch):
-  rrtn  - degradation_video_list_4  de zRRTN-old-film-restoration
-  rtn   - degradation_video_list_4  de zBringing-Old-Films-Back-to-Life
-  mamba - degradation_video_list_5(degree=1) de zMambaOFR
+Precomputed datasets (offline, one per arch):
+  rrtn  - degradation_video_list_4  of zRRTN-old-film-restoration
+  rtn   - degradation_video_list_4  of zBringing-Old-Films-Back-to-Life
+  mamba - degradation_video_list_5(degree=1) of zMambaOFR
 
-Al final del tiempo límite se evalúa el mejor checkpoint de cada uno de los
-9 modelos y se guarda en eval_all_architectures_results.csv.
+When the time limit is reached, the best checkpoint of each of the 9 models
+is evaluated and saved to eval_all_architectures_results.csv.
 
-Uso:
+Usage:
   cd <PROJECT_ROOT>/herramientas
   python cross_train_all_architectures.py --time-limit 6
   python cross_train_all_architectures.py --time-limit 2 --only-archs rrtn mamba
   python cross_train_all_architectures.py --time-limit 6 --skip-datagen
-  python cross_train_all_architectures.py --time-limit 6 --data-dir /ruta/existente
+  python cross_train_all_architectures.py --time-limit 6 --data-dir /existing/path
 """
 
 from __future__ import annotations
@@ -47,7 +47,7 @@ import yaml
 from PIL import Image
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Rutas base
+# Base paths
 # ─────────────────────────────────────────────────────────────────────────────
 
 PROJECT_ROOT     = Path("<PROJECT_ROOT>")
@@ -69,7 +69,7 @@ sys.path.insert(0, str(RRTN_REPO))
 sys.path.insert(0, str(MAMBA_REPO))
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Configuración de arquitecturas
+# Architecture configuration
 # ─────────────────────────────────────────────────────────────────────────────
 
 ARCH_CONFIGS: Dict[str, Dict] = {
@@ -105,29 +105,28 @@ ARCH_CONFIGS: Dict[str, Dict] = {
         "flow_path":  str(MAMBA_REPO / "pretrained_models" / "raft-sintel.pth"),
         "num_frame":  5,
         "gt_size":    [128, 128],
-        "batch_size": 1,   # reducido de 3: Mamba usa ~27GB con batch=3, OOM en paralelo
+        "batch_size": 1,   # reduced from 3: Mamba uses ~27GB with batch=3, OOM in parallel
         "channels":   3,
         "normalizing": True,
     },
 }
 
-# Pipeline nativo de generación de datos por arquitectura.
-# Cada arch genera su propio dataset precomputado (para entrenar otras archs).
-# Cuando una arch entrena con sus PROPIOS datos usa modo online (no este dict).
+# Native data-generation pipeline per architecture.
+# Each arch generates its own precomputed dataset (to train the other archs).
+# When an arch trains on its OWN data it uses online mode (not this dict).
 ARCH_DATAGEN: Dict[str, Dict] = {
-    "rrtn":  {"source_name": "rrtn_v4",        "degree": None},  # list_4 de zRRTN
-    "rtn":   {"source_name": "rtn_v4",          "degree": None},  # list_4 de zBringing-Old-Films
-    "mamba": {"source_name": "mamba_v5_medium", "degree": 1},     # list_5(deg=1) de zMambaOFR
+    "rrtn":  {"source_name": "rrtn_v4",        "degree": None},  # list_4 of zRRTN
+    "rtn":   {"source_name": "rtn_v4",          "degree": None},  # list_4 of zBringing-Old-Films
+    "mamba": {"source_name": "mamba_v5_medium", "degree": 1},     # list_5(deg=1) of zMambaOFR
 }
 
-# E10 (artículo A, revisión v2): con CROSS_MAMBA_SOURCE=v4 el dataset precomputado
-# de mamba se genera con su degradation_video_list_4 (la que su entrenamiento nativo
-# ejecuta de verdad), no con la _5 dormida. Sin la variable: comportamiento heredado
-# EXACTO. Ver paper/documentacion/paperv2_plan_revision.md §E10.
+# E10: with CROSS_MAMBA_SOURCE=v4 the precomputed mamba dataset is generated with
+# its degradation_video_list_4 (the one its native training actually runs), not with
+# the dormant _5. Without the variable: EXACTLY the inherited behaviour.
 if os.environ.get("CROSS_MAMBA_SOURCE", "").lower() == "v4":
     ARCH_DATAGEN["mamba"] = {"source_name": "mamba_v4", "degree": None}
 
-# Métricas y pesos para composite_score
+# Metrics and weights for composite_score
 METRIC_NAMES = [
     "PSNR", "SSIM", "LPIPS", "LPIPS_temp", "BRISQUE", "NIQE",
     "entropy_mean", "flicker_index", "cdc_index",
@@ -179,30 +178,30 @@ def _dump_yaml(path: Path, data: Dict) -> None:
 
 
 def _latest_checkpoint(models_dir: Path) -> Optional[Path]:
-    """Devuelve el checkpoint más reciente (mayor iteración)."""
+    """Return the most recent checkpoint (highest iteration)."""
     candidates = sorted(models_dir.glob("net_G_*.pth"))
     return candidates[-1] if candidates else None
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Preparación de modelos de flujo
+# Optical-flow model preparation
 # ─────────────────────────────────────────────────────────────────────────────
 
 def prepare_flow_models() -> Dict[str, bool]:
-    """Comprueba disponibilidad de RAFT en cada repo. No modifica nada.
+    """Check that RAFT is available in each repo. Modifies nothing.
 
-    El script de entrenamiento (main_gan.py / raft_flow.py) busca
-    'pretrained_models/raft-sintel.pth' relativo al cwd del repo.
-    Si no existe, el training fallará al cargar el modelo de flujo.
+    The training script (main_gan.py / raft_flow.py) looks for
+    'pretrained_models/raft-sintel.pth' relative to the repo's cwd.
+    If it is missing, training fails when loading the flow model.
 
-    Devuelve dict {arch_name: ok} para que el orquestador pueda saltar
-    architecturas sin flujo disponible.
+    Returns a dict {arch_name: ok} so that the orchestrator can skip
+    architectures without an available flow model.
     """
     rrtn_raft = RRTN_REPO / "pretrained_models" / "raft-sintel.pth"
     if not rrtn_raft.exists():
         raise FileNotFoundError(
-            f"RAFT model faltante para RRTN: {rrtn_raft}\n"
-            f"Descárgalo con: bash {RRTN_REPO}/README.md → pretrained_models/"
+            f"RAFT model missing for RRTN: {rrtn_raft}\n"
+            f"Download it as described in {RRTN_REPO}/README.md → pretrained_models/"
         )
 
     flow_ok: Dict[str, bool] = {"rrtn": True}
@@ -214,8 +213,8 @@ def prepare_flow_models() -> Dict[str, bool]:
         else:
             flow_ok[arch_name] = False
             print(
-                f"[flow] AVISO: {arch_name} no tiene {target}\n"
-                f"  Para habilitarlo ejecuta fuera del script:\n"
+                f"[flow] WARNING: {arch_name} has no {target}\n"
+                f"  To enable it, run outside this script:\n"
                 f"    mkdir -p {repo}/pretrained_models\n"
                 f"    ln -s {rrtn_raft} {target}"
             )
@@ -223,7 +222,7 @@ def prepare_flow_models() -> Dict[str, bool]:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Generación de datos
+# Data generation
 # ─────────────────────────────────────────────────────────────────────────────
 
 def _get_reds_scenes(split: str = "train") -> List[Path]:
@@ -241,11 +240,11 @@ def _load_frames_bgr(scene_dir: Path, max_frames: int = 100) -> List[np.ndarray]
 
 
 def _load_util_module(mod_name: str, util_path: Path, repo_root: Path):
-    """Carga util.py como parte de un paquete ficticio para que funcionen los imports relativos.
+    """Load util.py as part of a synthetic package so that its relative imports work.
 
-    util.py usa 'from .blend_modes import *' y similares, que requieren __package__.
-    Creamos un paquete en memoria apuntando al directorio Data_Degradation para
-    que Python resuelva los imports relativos sin tocar ningún fichero del repo.
+    util.py uses 'from .blend_modes import *' and similar, which require __package__.
+    We create an in-memory package pointing at the Data_Degradation directory so
+    that Python resolves the relative imports without touching any file of the repo.
     """
     import importlib.util as ilu
     import types
@@ -253,14 +252,14 @@ def _load_util_module(mod_name: str, util_path: Path, repo_root: Path):
     data_deg_dir = util_path.parent
     pkg_name = f"{mod_name}_pkg"
 
-    # Registrar el paquete ficticio si aún no existe
+    # Register the synthetic package if it does not exist yet
     if pkg_name not in sys.modules:
         pkg = types.ModuleType(pkg_name)
-        pkg.__path__ = [str(data_deg_dir)]   # permite que Python busque submódulos aquí
+        pkg.__path__ = [str(data_deg_dir)]   # lets Python look for submodules here
         pkg.__package__ = pkg_name
         sys.modules[pkg_name] = pkg
 
-    # Añadir repo al path para otros imports absolutos del módulo
+    # Add the repo to the path for the module's other absolute imports
     if str(repo_root) not in sys.path:
         sys.path.insert(0, str(repo_root))
 
@@ -274,19 +273,19 @@ def _load_util_module(mod_name: str, util_path: Path, repo_root: Path):
         submodule_search_locations=[str(data_deg_dir)],
     )
     mod = ilu.module_from_spec(spec)
-    mod.__package__ = pkg_name          # clave: hace que 'from .X' resuelva a pkg_name.X
+    mod.__package__ = pkg_name          # key: makes 'from .X' resolve to pkg_name.X
     sys.modules[full_mod_name] = mod
     spec.loader.exec_module(mod)
     return mod
 
 
 def _import_degradation_fn(source_name: str):
-    """Importa la función de degradación correcta evitando conflictos de módulos.
+    """Import the right degradation function, avoiding module clashes.
 
     source_name → (fn_v4, fn_v5):
-      rrtn_v4         → (list_4 de RRTN,  None)
-      rtn_v4          → (list_4 de RTN,   None)  fallback a RRTN si no existe
-      mamba_v5_medium → (list_4 de Mamba, list_5 de Mamba)
+      rrtn_v4         → (list_4 of RRTN,  None)
+      rtn_v4          → (list_4 of RTN,   None)  falls back to RRTN if missing
+      mamba_v5_medium → (list_4 of Mamba, list_5 of Mamba)
     """
     if source_name == "rrtn_v4":
         util_path = RRTN_REPO / "VP_code" / "data" / "Data_Degradation" / "util.py"
@@ -316,8 +315,8 @@ def generate_source_dataset(
     output_lq: Path,
     max_frames_per_scene: int = 100,
 ) -> List[str]:
-    """Genera GT+LQ para todas las escenas usando la fuente de degradación indicada.
-    Devuelve lista de nombres de escena generados."""
+    """Generate GT+LQ for every scene with the given degradation source.
+    Returns the list of generated scene names."""
 
     fn_v4, fn_v5 = _import_degradation_fn(source_name)
 
@@ -328,38 +327,38 @@ def generate_source_dataset(
         gt_scene_dir = _ensure(output_gt / out_scene_name)
         lq_scene_dir = _ensure(output_lq / out_scene_name)
 
-        # Comprobar si ya existe con todos los frames correctos
+        # Check whether it already exists with all the right frames
         expected = min(len(list(scene_path.glob("*.png"))), max_frames_per_scene)
         gt_ok = len(list(gt_scene_dir.glob("*.png"))) >= expected
         lq_ok = len(list(lq_scene_dir.glob("*.png"))) >= expected
         if gt_ok and lq_ok:
             scene_names.append(out_scene_name)
             continue
-        # Si está incompleta, limpiar y regenerar
+        # If it is incomplete, clean it and regenerate
         for f in gt_scene_dir.glob("*.png"): f.unlink()
         for f in lq_scene_dir.glob("*.png"): f.unlink()
         frames = _load_frames_bgr(scene_path, max_frames_per_scene)
         if not frames:
-            print(f"  [datagen] Sin frames en {scene_path}, omitiendo.")
+            print(f"  [datagen] No frames in {scene_path}, skipping.")
             continue
 
-        print(f"  [datagen] Generando {out_scene_name} ({len(frames)} frames, fuente={source_name})...")
+        print(f"  [datagen] Generating {out_scene_name} ({len(frames)} frames, source={source_name})...")
 
         try:
             if degree is None:
-                # fn_v4 devuelve frames en [0,1]
+                # fn_v4 returns frames in [0,1]
                 degraded, gt_list = fn_v4(
                     frames, texture_url=str(NOISE_DATA)
                 )
                 output_scale = 255.0
             else:
-                # fn_v5 devuelve frames ya en [0,255] (lleva *255 interno)
+                # fn_v5 returns frames already in [0,255] (it multiplies by 255 internally)
                 degraded, gt_list = fn_v5(
                     frames, degree=degree, texture_url=str(NOISE_DATA)
                 )
                 output_scale = 1.0
         except Exception as e:
-            print(f"  [datagen] ERROR en {out_scene_name}: {e}")
+            print(f"  [datagen] ERROR in {out_scene_name}: {e}")
             continue
 
         for idx, (gt_frame, lq_frame) in enumerate(zip(gt_list, degraded)):
@@ -380,9 +379,9 @@ def generate_per_arch_datasets(
     max_scenes_per_arch: Optional[int] = None,
     splits: Optional[List[str]] = None,
 ) -> Dict[str, Tuple[Path, Path]]:
-    """Genera un dataset GT+LQ independiente por arquitectura usando su pipeline nativo.
+    """Generate an independent GT+LQ dataset per architecture with its native pipeline.
 
-    Estructura en disco:
+    Layout on disk:
       cross_data_dir/{arch}/GT/{split}/{source_name}_{scene_id}/
       cross_data_dir/{arch}/LQ/{split}/{source_name}_{scene_id}/
 
@@ -398,15 +397,15 @@ def generate_per_arch_datasets(
 
         for split in splits:
             all_scenes = _get_reds_scenes(split)
-            print(f"[datagen] Escenas REDS {split} disponibles: {len(all_scenes)}")
+            print(f"[datagen] REDS {split} scenes available: {len(all_scenes)}")
 
             arch_dir = cross_data_dir / arch_name
             gt_root = _ensure(arch_dir / "GT" / split)
             lq_root = _ensure(arch_dir / "LQ" / split)
 
             scenes_to_use = all_scenes[:max_scenes_per_arch] if max_scenes_per_arch else all_scenes
-            print(f"\n[datagen] Arch '{arch_name}' [{split}] → {len(scenes_to_use)} escenas "
-                  f"(fuente={source_name}, degree={degree})")
+            print(f"\n[datagen] Arch '{arch_name}' [{split}] → {len(scenes_to_use)} scenes "
+                  f"(source={source_name}, degree={degree})")
 
             generated = generate_source_dataset(
                 source_name=source_name,
@@ -415,7 +414,7 @@ def generate_per_arch_datasets(
                 output_gt=gt_root,
                 output_lq=lq_root,
             )
-            print(f"  → {len(generated)} escenas  |  GT: {gt_root}")
+            print(f"  → {len(generated)} scenes  |  GT: {gt_root}")
 
         arch_datasets[arch_name] = (
             cross_data_dir / arch_name / "GT" / "train",
@@ -426,7 +425,7 @@ def generate_per_arch_datasets(
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Construcción de configs de entrenamiento
+# Building the training configs
 # ─────────────────────────────────────────────────────────────────────────────
 
 def build_training_config(
@@ -440,24 +439,24 @@ def build_training_config(
     gt_val_root: Optional[Path] = None,
     lq_val_root: Optional[Path] = None,
 ) -> Path:
-    """Genera el YAML de entrenamiento para la arquitectura y datos indicados.
+    """Write the training YAML for the given architecture and data.
 
     online_degradation=True  → GT/LQ train = REDS_TRAIN, val = REDS_VAL (LQ==GT).
-    online_degradation=False → GT/LQ train = precomputado, val = precomputado si
-        gt_val_root/lq_val_root existen, si no fallback a REDS_VAL.
+    online_degradation=False → GT/LQ train = precomputed, val = precomputed if
+        gt_val_root/lq_val_root exist, otherwise falls back to REDS_VAL.
     """
     arch = ARCH_CONFIGS[arch_name]
     repo = arch["repo"]
     base_cfg = _load_yaml(arch["base_yaml"])
 
-    # Train: solo rutas y texture_template
+    # Train: only paths and texture_template
     tr = base_cfg.setdefault("datasets", {}).setdefault("train", {})
     tr["dataroot_gt"] = str(gt_train_root)
     tr["dataroot_lq"] = str(gt_train_root) if online_degradation else str(lq_train_root)
     tr["texture_template"] = str(NOISE_DATA)
     tr["use_precomputed_lq_in_train"] = not online_degradation
 
-    # Val: solo rutas
+    # Val: only paths
     vl = base_cfg["datasets"].setdefault("val", {})
     use_external_val = (
         not online_degradation
@@ -467,8 +466,8 @@ def build_training_config(
     vl["dataroot_gt"] = str(gt_val_root  if use_external_val else REDS_VAL)
     vl["dataroot_lq"] = str(lq_val_root  if use_external_val else REDS_VAL)
 
-    # Clamp gt_size: RTN base yaml usa 256 pero todos los datos (REDS y cross-data)
-    # son 180×320 → 256 > 180 → randrange crash. Aplicar siempre.
+    # Clamp gt_size: the RTN base yaml uses 256 but all the data (REDS and cross-data)
+    # are 180×320 → 256 > 180 → randrange crash. Always applied.
     tr_gs = tr.get("gt_size")
     if tr_gs and (tr_gs[0] > 128 or tr_gs[1] > 128):
         tr["gt_size"] = [128, 128]
@@ -478,7 +477,7 @@ def build_training_config(
     base_cfg.setdefault("logger", {})["save_checkpoint_freq"] = float(save_freq)
     base_cfg.setdefault("val", {})["val_freq"] = max(save_freq, 5000.0)
     base_cfg["distributed"] = False
-    # Desactivar early_stop (tiene raise_error=True en algunos YAMLs base)
+    # Disable early_stop (it has raise_error=True in some base YAMLs)
     early = base_cfg.get("trainer", {}).get("early_stop_vs_target_log", {})
     if early:
         early["enabled"] = False
@@ -491,7 +490,7 @@ def build_training_config(
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Entrenamiento con límite de tiempo
+# Training with a time limit
 # ─────────────────────────────────────────────────────────────────────────────
 
 def run_timed_training(
@@ -501,9 +500,9 @@ def run_timed_training(
     flow_path: Optional[str] = None,
     extra_args: Optional[List[str]] = None,
 ) -> Optional[Path]:
-    """Lanza el entrenamiento de una arquitectura durante time_budget_secs.
+    """Train one architecture for time_budget_secs.
 
-    Devuelve el mejor checkpoint encontrado (o None si falla).
+    Returns the best checkpoint found (or None on failure).
     """
     arch = ARCH_CONFIGS[arch_name]
     repo = arch["repo"]
@@ -545,7 +544,7 @@ def run_timed_training(
         while True:
             elapsed = time.time() - t_start
             if elapsed >= time_budget_secs:
-                print(f"[train:{arch_name}] Tiempo límite alcanzado ({elapsed/3600:.2f}h), terminando...")
+                print(f"[train:{arch_name}] Time limit reached ({elapsed/3600:.2f}h), stopping...")
                 proc.terminate()
                 try:
                     proc.wait(timeout=30)
@@ -553,31 +552,31 @@ def run_timed_training(
                     proc.kill()
                 break
             if proc.poll() is not None:
-                print(f"[train:{arch_name}] Proceso terminó (returncode={proc.returncode})")
+                print(f"[train:{arch_name}] Process ended (returncode={proc.returncode})")
                 break
             time.sleep(10)
     except KeyboardInterrupt:
-        print(f"[train:{arch_name}] Interrumpido por teclado.")
+        print(f"[train:{arch_name}] Interrupted from the keyboard.")
         proc.terminate()
         proc.wait()
 
     elapsed_total = time.time() - t_start
-    print(f"[train:{arch_name}] Tiempo total: {elapsed_total/60:.1f} min")
+    print(f"[train:{arch_name}] Total time: {elapsed_total/60:.1f} min")
 
     best_ckpt = _latest_checkpoint(models_dir)
     if best_ckpt:
-        print(f"[train:{arch_name}] Mejor checkpoint: {best_ckpt.name}")
+        print(f"[train:{arch_name}] Best checkpoint: {best_ckpt.name}")
     else:
-        print(f"[train:{arch_name}] ⚠ No se encontró ningún checkpoint en {models_dir}")
+        print(f"[train:{arch_name}] ⚠ No checkpoint found in {models_dir}")
     return best_ckpt
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Evaluación
+# Evaluation
 # ─────────────────────────────────────────────────────────────────────────────
 
 def _build_eval_config_rrtn(experiment_name: str) -> Path:
-    """Config para restore.py: val apunta al benchmark real."""
+    """Config for restore.py: val points at the real benchmark."""
     repo = RRTN_REPO
     arch = ARCH_CONFIGS["rrtn"]
     base_cfg = _load_yaml(arch["base_yaml"])
@@ -597,7 +596,7 @@ def _build_eval_config_rrtn(experiment_name: str) -> Path:
 
 
 def _build_eval_config_rtn_mamba(arch_name: str, experiment_name: str) -> Path:
-    """Config para test.py: val apunta al benchmark real."""
+    """Config for test.py: val points at the real benchmark."""
     arch = ARCH_CONFIGS[arch_name]
     repo = arch["repo"]
     base_cfg = _load_yaml(arch["base_yaml"])
@@ -613,7 +612,7 @@ def _build_eval_config_rtn_mamba(arch_name: str, experiment_name: str) -> Path:
     if "channels" in arch:
         vl["channels"] = arch["channels"]
 
-    # Añadir sección val con métricas para que test.py compute PSNR/SSIM
+    # Add a val section with metrics so that test.py computes PSNR/SSIM
     base_cfg.setdefault("val", {})["val_frame_num"] = 15
     base_cfg["datasets"]["val"]["name"] = "REDS4"
 
@@ -626,8 +625,8 @@ def run_inference_rrtn(
     experiment_name: str,
     checkpoint_path: Path,
 ) -> Optional[Path]:
-    """Lanza restore.py de RRTN para generar frames restaurados.
-    Devuelve el directorio de resultados o None si falla."""
+    """Run RRTN's restore.py to produce restored frames.
+    Returns the results directory, or None on failure."""
     repo = RRTN_REPO
     arch = ARCH_CONFIGS["rrtn"]
     iter_num = checkpoint_path.stem.split("_")[-1]
@@ -653,10 +652,10 @@ def run_inference_rrtn(
         ret = subprocess.run(cmd, cwd=str(repo), stdout=lf, stderr=subprocess.STDOUT)
 
     if ret.returncode != 0:
-        print(f"[eval:rrtn] restore.py falló (rc={ret.returncode})")
+        print(f"[eval:rrtn] restore.py failed (rc={ret.returncode})")
         return None
 
-    # restore.py crea test_results_15_rec1 bajo experiment_name en OUTPUT
+    # restore.py creates test_results_15_rec1 under experiment_name in OUTPUT
     result_root = repo / "OUTPUT" / experiment_name
     dirs = sorted(result_root.glob("test_results_*"))
     return dirs[-1] if dirs else None
@@ -667,8 +666,8 @@ def run_inference_rtn_mamba(
     experiment_name: str,
     checkpoint_path: Path,
 ) -> Optional[Path]:
-    """Lanza test.py para RTN o MambaOFR.
-    Devuelve el directorio de resultados o None si falla."""
+    """Run test.py for RTN or MambaOFR.
+    Returns the results directory, or None on failure."""
     arch = ARCH_CONFIGS[arch_name]
     repo = arch["repo"]
     iter_num = checkpoint_path.stem.split("_")[-1]
@@ -692,7 +691,7 @@ def run_inference_rtn_mamba(
         ret = subprocess.run(cmd, cwd=str(repo), stdout=lf, stderr=subprocess.STDOUT)
 
     if ret.returncode != 0:
-        print(f"[eval:{arch_name}] test.py falló (rc={ret.returncode})")
+        print(f"[eval:{arch_name}] test.py failed (rc={ret.returncode})")
         return None
 
     result_root = repo / "OUTPUT" / experiment_name
@@ -701,7 +700,7 @@ def run_inference_rtn_mamba(
 
 
 def evaluate_results_dir(results_dir: Path, arch_name: str) -> Dict:
-    """Llama a metrics_engine.evaluate_results() sobre el directorio de resultados."""
+    """Call metrics_engine.evaluate_results() on the results directory."""
     try:
         from metrics_engine import evaluate_results
         from common import load_yaml
@@ -717,7 +716,7 @@ def evaluate_results_dir(results_dir: Path, arch_name: str) -> Dict:
         )
         return metrics or {}
     except Exception as e:
-        print(f"[eval:{arch_name}] evaluate_results falló: {e}")
+        print(f"[eval:{arch_name}] evaluate_results failed: {e}")
         return {}
 
 
@@ -726,7 +725,7 @@ def evaluate_architecture(
     experiment_name: str,
     checkpoint_path: Path,
 ) -> Dict:
-    """Ejecuta inferencia + métricas para una arquitectura."""
+    """Run inference + metrics for one architecture."""
     print(f"\n[eval:{arch_name}] Evaluando {checkpoint_path.name}...")
 
     if arch_name == "rrtn":
@@ -735,7 +734,7 @@ def evaluate_architecture(
         results_dir = run_inference_rtn_mamba(arch_name, experiment_name, checkpoint_path)
 
     if not results_dir or not results_dir.exists():
-        print(f"[eval:{arch_name}] No se pudo obtener directorio de resultados.")
+        print(f"[eval:{arch_name}] Could not get a results directory.")
         return {}
 
     metrics = evaluate_results_dir(results_dir, arch_name)
@@ -749,11 +748,11 @@ def evaluate_architecture(
 # ─────────────────────────────────────────────────────────────────────────────
 
 def _composite_score(metrics_list: List[Dict]) -> List[float]:
-    """Calcula composite_score normalizado para una lista de resultados.
+    """Compute the normalised composite_score for a list of results.
 
-    Usa min-max por métrica. Métricas HIB → mayor normalizado = mejor.
-    Métricas LIB → menor normalizado = mejor (se invierte).
-    Devuelve lista de scores [0,1] en el mismo orden.
+    Min-max per metric. HIB metrics → higher normalised = better.
+    LIB metrics → lower normalised = better (inverted).
+    Returns a list of scores in [0,1], in the same order.
     """
     scores = [0.0] * len(metrics_list)
     for metric, weight in COMPOSITE_WEIGHTS.items():
@@ -780,9 +779,9 @@ def _composite_score(metrics_list: List[Dict]) -> List[float]:
 
 
 def write_results_csv(results: List[Dict], output_path: Path) -> None:
-    """Guarda resultados ordenados por composite_score descendente."""
+    """Save the results sorted by descending composite_score."""
     if not results:
-        print("[csv] Sin resultados para guardar.")
+        print("[csv] No results to save.")
         return
 
     metrics_list = [r.get("metrics", {}) for r in results]
@@ -812,7 +811,7 @@ def write_results_csv(results: List[Dict], output_path: Path) -> None:
     for i, row in enumerate(rows, 1):
         row["rank"] = i
 
-    # Merge con CSV existente si existe
+    # Merge with the existing CSV, if any
     existing_rows: Dict[str, Dict] = {}
     if output_path.exists():
         with open(output_path, newline="", encoding="utf-8") as f:
@@ -835,7 +834,7 @@ def write_results_csv(results: List[Dict], output_path: Path) -> None:
         writer.writeheader()
         writer.writerows(all_rows)
 
-    print(f"\n[csv] Resultados guardados en {output_path} ({len(all_rows)} filas)")
+    print(f"\n[csv] Results saved to {output_path} ({len(all_rows)} rows)")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -850,19 +849,19 @@ def _run_parallel(
     only_datasets: Optional[List[str]] = None,
     max_iters_override: Optional[int] = None,
 ) -> None:
-    """Lanza un subprocess por arch, cada uno entrenando sus 3 variantes en paralelo."""
+    """Start one subprocess per arch, each training its 3 variants, in parallel."""
     script = Path(__file__).resolve()
     log_dir = HERRAMIENTAS_DIR / "parallel_logs"
     log_dir.mkdir(exist_ok=True)
 
-    STAGGER_SECS = 180  # 3 min entre arranques: evita OOM por picos simultáneos de init VRAM
+    STAGGER_SECS = 180  # 3 min between starts: avoids OOM from simultaneous VRAM init peaks
 
     procs = []
     env = {**os.environ, "MKL_THREADING_LAYER": "GNU", "CUDA_VISIBLE_DEVICES": "0"}
     for i, arch in enumerate(archs):
         if i > 0:
-            print(f"[parallel] Esperando {STAGGER_SECS}s antes de lanzar {arch.upper()} "
-                  f"(evita OOM por init VRAM simultáneo)...")
+            print(f"[parallel] Waiting {STAGGER_SECS}s before starting {arch.upper()} "
+                  f"(avoids OOM from simultaneous VRAM init)...")
             time.sleep(STAGGER_SECS)
         cmd = [
             PYTHON_EXEC, str(script),
@@ -882,7 +881,7 @@ def _run_parallel(
         procs.append((arch, proc, lf, log_path))
         print(f"[parallel] Lanzado {arch.upper()} — PID={proc.pid}  log={log_path}")
 
-    print(f"\n[parallel] Los 3 entrenamientos corren a la vez. Esperando {time_limit_hours}h...\n")
+    print(f"\n[parallel] The 3 trainings run at once. Waiting {time_limit_hours}h...\n")
 
     try:
         while procs:
@@ -891,19 +890,19 @@ def _run_parallel(
                 if rc is not None:
                     lf.close()
                     procs.remove((arch, proc, lf, log_path))
-                    print(f"[parallel] {arch.upper()} terminó (rc={rc})")
+                    print(f"[parallel] {arch.upper()} ended (rc={rc})")
             if procs:
                 time.sleep(30)
     except KeyboardInterrupt:
-        print("\n[parallel] Interrupción — terminando subprocesos...")
+        print("\n[parallel] Interrupted — stopping subprocesses...")
         for arch, proc, lf, _ in procs:
             proc.terminate()
         for arch, proc, lf, _ in procs:
             proc.wait()
             lf.close()
 
-    print(f"\n[parallel] Todos los entrenamientos han terminado.")
-    print(f"  Logs en: {log_dir}")
+    print(f"\n[parallel] All trainings have finished.")
+    print(f"  Logs in: {log_dir}")
 
 
 def _run_sequential(
@@ -914,7 +913,7 @@ def _run_sequential(
     only_datasets: Optional[List[str]] = None,
     max_iters_override: Optional[int] = None,
 ) -> None:
-    """Lanza un subprocess por arch UNO A LA VEZ: espera a que termine antes del siguiente."""
+    """Start one subprocess per arch ONE AT A TIME: waits for it to end before the next."""
     script = Path(__file__).resolve()
     log_dir = HERRAMIENTAS_DIR / "parallel_logs"
     log_dir.mkdir(exist_ok=True)
@@ -940,14 +939,14 @@ def _run_sequential(
             try:
                 proc.wait()
             except KeyboardInterrupt:
-                print(f"\n[sequential] Interrupción — terminando {arch.upper()}...")
+                print(f"\n[sequential] Interrupted — stopping {arch.upper()}...")
                 proc.terminate()
                 proc.wait()
                 return
-        print(f"[sequential] {arch.upper()} terminó (rc={proc.returncode})")
+        print(f"[sequential] {arch.upper()} ended (rc={proc.returncode})")
 
-    print(f"\n[sequential] Todos los entrenamientos han terminado.")
-    print(f"  Logs en: {log_dir}")
+    print(f"\n[sequential] All trainings have finished.")
+    print(f"  Logs in: {log_dir}")
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -967,36 +966,36 @@ def run_cross_training(
     sequential: bool = False,
     max_iters_override: Optional[int] = None,
 ) -> None:
-    """Orquesta la matriz N×N de entrenamientos.
+    """Orchestrate the N×N matrix of trainings.
 
-    Para cada par (arch_train, arch_data):
-      - arch_train == arch_data → ONLINE: GT=REDS, la arch genera su propio LQ
+    For each pair (arch_train, arch_data):
+      - arch_train == arch_data → ONLINE: GT=REDS, the arch generates its own LQ
                                    (texture_template=noise_data, use_precomputed=False)
-      - arch_train != arch_data → OFFLINE: LQ precomputado de arch_data
+      - arch_train != arch_data → OFFLINE: LQ precomputed from arch_data
                                    (texture_template=., use_precomputed=True)
 
-    Total: 9 modelos para 3 arquitecturas (N² para N arbitrario).
+    Total: 9 models for 3 architectures (N² for any N).
     """
     t_total_start = time.time()
-    all_archs = list(ARCH_CONFIGS.keys())            # siempre las 3 archs (fuentes de datos)
-    archs_to_train = only_archs or all_archs          # cuáles entrenar (puede ser subconjunto)
-    n_total = len(archs_to_train) * len(all_archs)    # entrenamos cada arch_train × todos los datasets
-    scenes_desc = f"{max_scenes_per_arch} escenas" if max_scenes_per_arch else "todas (240 REDS)"
+    all_archs = list(ARCH_CONFIGS.keys())            # always the 3 archs (data sources)
+    archs_to_train = only_archs or all_archs          # which to train (may be a subset)
+    n_total = len(archs_to_train) * len(all_archs)    # each arch_train is trained × every dataset
+    scenes_desc = f"{max_scenes_per_arch} scenes" if max_scenes_per_arch else "all (240 REDS)"
 
     print(f"\n{'='*60}")
-    print(f"CROSS-TRAINING — MATRIZ {len(archs_to_train)}×{len(all_archs)} = {n_total} entrenamientos")
-    print(f"  Arch a entrenar: {archs_to_train}")
-    print(f"  Datasets (fuentes): {all_archs}")
-    print(f"  Por arch: 1 online (datos propios) + {len(all_archs)-1} offline (datos ajenos)")
-    print(f"  Tiempo límite: {time_limit_hours}h por modelo")
-    print(f"  Escenas GT: {scenes_desc}")
+    print(f"CROSS-TRAINING — MATRIX {len(archs_to_train)}×{len(all_archs)} = {n_total} trainings")
+    print(f"  Archs to train: {archs_to_train}")
+    print(f"  Datasets (sources): {all_archs}")
+    print(f"  Per arch: 1 online (own data) + {len(all_archs)-1} offline (other archs' data)")
+    print(f"  Time limit: {time_limit_hours}h per model")
+    print(f"  GT scenes: {scenes_desc}")
     print(f"{'='*60}\n")
 
-    # Paso 0: Verificar modelos de flujo (no modifica repos)
+    # Step 0: check the flow models (does not modify the repos)
     flow_ok = prepare_flow_models()
     archs_to_train = [a for a in archs_to_train if flow_ok.get(a, False)]
     if not archs_to_train:
-        print("[orchestrator] ERROR: ninguna arquitectura tiene el modelo de flujo disponible.")
+        print("[orchestrator] ERROR: no architecture has its flow model available.")
         print("  Ejecuta manualmente:\n"
               f"    mkdir -p {RTN_REPO}/pretrained_models\n"
               f"    ln -s {RRTN_REPO}/pretrained_models/raft-sintel.pth "
@@ -1005,25 +1004,25 @@ def run_cross_training(
               f"{MAMBA_REPO}/pretrained_models/raft-sintel.pth")
         return
 
-    # Paso 1: Generar un dataset precomputado por arquitectura (para los entrenamientos offline)
-    # Siempre generamos/usamos datos de las 3 archs aunque solo entrenemos un subconjunto.
+    # Step 1: generate one precomputed dataset per architecture (for the offline trainings)
+    # Data of all 3 archs are always generated/used, even if only a subset is trained.
     ts = _ts()
     if data_dir:
         cross_dir = Path(data_dir)
         splits = ["train", "val"] if datagen_val else ["train"]
         archs_to_generate = only_archs if only_archs else all_archs
         arch_datasets = generate_per_arch_datasets(cross_dir, archs_to_generate, max_scenes_per_arch, splits=splits)
-        # Completar archs que no se generaron (solo apuntar a sus rutas)
+        # Fill in archs that were not generated (only point at their paths)
         for arch in all_archs:
             if arch not in arch_datasets:
                 arch_datasets[arch] = (cross_dir / arch / "GT" / "train", cross_dir / arch / "LQ" / "train")
         elapsed_datagen = time.time() - t_total_start
-        print(f"[datagen] Datos listos en: {cross_dir}")
+        print(f"[datagen] Data ready in: {cross_dir}")
     elif skip_datagen:
         cross_dirs = sorted(PROJECT_ROOT.glob("cross_train_data_*"))
         if not cross_dirs:
             raise FileNotFoundError(
-                "No se encontró ningún cross_train_data_*. Ejecuta sin --skip-datagen."
+                "No cross_train_data_* found. Run without --skip-datagen."
             )
         cross_dir = cross_dirs[-1]
         arch_datasets = {
@@ -1031,20 +1030,20 @@ def run_cross_training(
             for arch in all_archs
         }
         elapsed_datagen = 0.0
-        print(f"[datagen] Reutilizando datos: {cross_dir}")
+        print(f"[datagen] Reusing data: {cross_dir}")
     else:
         cross_dir = PROJECT_ROOT / f"cross_train_data_{ts}"
-        print(f"[datagen] Generando 1 dataset por arquitectura en {cross_dir} ...")
+        print(f"[datagen] Generating 1 dataset per architecture in {cross_dir} ...")
         archs_to_generate = only_archs if only_archs else all_archs
         splits = ["train", "val"] if datagen_val else ["train"]
         arch_datasets = generate_per_arch_datasets(cross_dir, archs_to_generate, max_scenes_per_arch, splits=splits)
         elapsed_datagen = time.time() - t_total_start
 
-    print(f"\n[datagen] Datasets listos ({elapsed_datagen/60:.1f}min)")
+    print(f"\n[datagen] Datasets ready ({elapsed_datagen/60:.1f}min)")
     print(f"[datagen] DATA_DIR={cross_dir}")
 
     if datagen_only:
-        print("\n[datagen] --datagen-only activo, saliendo sin entrenar.")
+        print("\n[datagen] --datagen-only set, exiting without training.")
         return
 
     if parallel:
@@ -1055,35 +1054,35 @@ def run_cross_training(
         _run_sequential(archs_to_train, cross_dir, time_limit_hours, max_scenes_per_arch, only_datasets, max_iters_override)
         return
 
-    # Paso 2: Presupuesto por modelo
-    # --time-limit = horas POR MODELO (no en total)
+    # Step 2: budget per model
+    # --time-limit = hours PER MODEL (not in total)
     n_models = len(archs_to_train) * len(all_archs)
-    eval_budget_per_model = 600  # ~10 min por modelo
+    eval_budget_per_model = 600  # ~10 min per model
     if max_iters_override is not None:
-        # Con --max-iters, el entrenamiento se detiene por iteración, no por tiempo.
-        # Ponemos un presupuesto enorme para que run_timed_training nunca mate el proceso.
-        train_budget_per_model = 200 * 3600  # 200h → prácticamente infinito
+        # With --max-iters, training stops at an iteration, not at a time.
+        # A huge budget is set so that run_timed_training never kills the process.
+        train_budget_per_model = 200 * 3600  # 200h → practically unlimited
     else:
-        train_budget_per_model = time_limit_hours * 3600  # cada modelo tiene su propio tiempo completo
-    total_budget = n_models * train_budget_per_model  # corrige bug: total = n_models × 6h, no 1 × 6h
+        train_budget_per_model = time_limit_hours * 3600  # each model has its own full time
+    total_budget = n_models * train_budget_per_model  # bug fix: total = n_models × 6h, not 1 × 6h
 
     iter_estimates = {"rrtn": 2.0, "rtn": 3.5, "mamba": 3.0}
 
-    print(f"\n[plan] {n_models} entrenamientos — {time_limit_hours}h por modelo "
-          f"(total estimado: {n_models * (time_limit_hours + eval_budget_per_model/3600):.1f}h secuencial)")
+    print(f"\n[plan] {n_models} trainings — {time_limit_hours}h per model "
+          f"(estimated total: {n_models * (time_limit_hours + eval_budget_per_model/3600):.1f}h sequential)")
 
-    # Paso 3: Entrenar la matriz arch_train × arch_data
+    # Step 3: train the arch_train × arch_data matrix
     run_id = ts
     trained_models: List[Dict] = []
 
     datasets_to_use = only_datasets if only_datasets else all_archs
 
     for arch_train in archs_to_train:
-        for arch_data in sorted(datasets_to_use, key=lambda a: a == arch_train):  # propios al final
+        for arch_data in sorted(datasets_to_use, key=lambda a: a == arch_train):  # own data last
             is_own = (arch_train == arch_data)
 
             if is_own:
-                # Online: la arch genera su propio LQ en el dataloader
+                # Online: the arch generates its own LQ in the dataloader
                 gt_train_root: Path = REDS_TRAIN
                 lq_train_root: Path = REDS_TRAIN
                 gt_val_root:   Path = REDS_VAL
@@ -1092,7 +1091,7 @@ def run_cross_training(
                 data_src_str = f"{arch_data}_native"
                 mode_tag = "online"
             else:
-                # Offline: usar LQ precomputado por el pipeline de arch_data
+                # Offline: use the LQ precomputed by arch_data's pipeline
                 gt_train_root, lq_train_root = arch_datasets[arch_data]
                 gt_val_root = cross_dir / arch_data / "GT" / "val"
                 lq_val_root = cross_dir / arch_data / "LQ" / "val"
@@ -1111,7 +1110,7 @@ def run_cross_training(
             experiment_name = f"ct_{arch_train}_data_{arch_data}_{run_id}"
 
             print(f"\n{'─'*50}")
-            print(f"[{mode_tag.upper()}] arch={arch_train.upper()}  datos={arch_data.upper()}")
+            print(f"[{mode_tag.upper()}] arch={arch_train.upper()}  data={arch_data.upper()}")
             print(f"  experiment: {experiment_name}")
             print(f"  max_iters≈{max_iters}  save_freq={save_freq}")
             if is_own:
@@ -1156,11 +1155,11 @@ def run_cross_training(
             })
         else:
             continue
-        break  # salir del bucle exterior si el interior fue interrumpido
+        break  # leave the outer loop if the inner one was interrupted
 
-    # Paso 4: Evaluar todos los modelos entrenados
+    # Step 4: evaluate every trained model
     print(f"\n{'='*60}")
-    print(f"EVALUACIÓN FINAL ({len(trained_models)} modelos)")
+    print(f"FINAL EVALUATION ({len(trained_models)} models)")
     print(f"{'='*60}")
 
     final_results: List[Dict] = []
@@ -1169,7 +1168,7 @@ def run_cross_training(
         checkpoint = model_info["checkpoint"]
 
         if checkpoint is None:
-            print(f"[eval:{arch_name}] Sin checkpoint, omitiendo.")
+            print(f"[eval:{arch_name}] No checkpoint, skipping.")
             continue
 
         ckpt_stem = checkpoint.stem
@@ -1195,8 +1194,8 @@ def run_cross_training(
 
     elapsed_total = time.time() - t_total_start
     print(f"\n{'='*60}")
-    print(f"FINALIZADO en {elapsed_total/3600:.2f}h  |  {len(final_results)} modelos evaluados")
-    print(f"Resultados: {OUTPUT_CSV}")
+    print(f"FINISHED in {elapsed_total/3600:.2f}h  |  {len(final_results)} models evaluated")
+    print(f"Results: {OUTPUT_CSV}")
     print(f"{'='*60}")
 
 
@@ -1207,54 +1206,54 @@ def run_cross_training(
 def main() -> None:
     parser = argparse.ArgumentParser(
         description=(
-            "Matriz N×N de cross-training: cada arquitectura entrena con su propio dataset "
-            "(online, genera LQ en el dataloader) y con el dataset precomputado de cada "
-            "otra arquitectura (offline, LQ ya generado). 9 modelos para 3 arquitecturas."
+            "N×N cross-training matrix: each architecture trains on its own dataset "
+            "(online, LQ generated in the dataloader) and on the precomputed dataset of each "
+            "other architecture (offline, LQ already generated). 9 models for 3 architectures."
         )
     )
     parser.add_argument(
         "--time-limit", type=float, default=6.0,
-        help="Tiempo límite total en horas (default: 6)"
+        help="Time limit in hours (default: 6)"
     )
     parser.add_argument(
         "--only-archs", nargs="+", choices=list(ARCH_CONFIGS.keys()),
-        help="Entrenar solo estas arquitecturas (default: todas)"
+        help="Train only these architectures (default: all)"
     )
     parser.add_argument(
         "--only-datasets", nargs="+", choices=list(ARCH_CONFIGS.keys()),
-        help="Usar solo estos datasets fuente (default: todos). Ej: --only-datasets rtn mamba"
+        help="Use only these source datasets (default: all). E.g. --only-datasets rtn mamba"
     )
     parser.add_argument(
         "--max-scenes", type=int, default=None,
-        help="Limitar escenas por arquitectura al generar datasets (default: todas, 240 REDS)"
+        help="Limit the scenes per architecture when generating datasets (default: all, 240 REDS)"
     )
     parser.add_argument(
         "--skip-datagen", action="store_true",
-        help="No regenerar datasets; reutilizar el cross_train_data_* más reciente"
+        help="Do not regenerate datasets; reuse the most recent cross_train_data_*"
     )
     parser.add_argument(
         "--data-dir", type=str, default=None,
-        help="Ruta a un cross_train_data existente ({arch}/GT/train y {arch}/LQ/train)"
+        help="Path to an existing cross_train_data ({arch}/GT/train and {arch}/LQ/train)"
     )
     parser.add_argument(
         "--datagen-only", action="store_true",
-        help="Solo generar los datasets (no entrenar); imprime el DATA_DIR para uso con --data-dir"
+        help="Only generate the datasets (no training); prints the DATA_DIR to use with --data-dir"
     )
     parser.add_argument(
         "--datagen-val", action="store_true",
-        help="Generar también split val además de train (o solo val si se combina con --datagen-only)"
+        help="Also generate a val split besides train (or only val when combined with --datagen-only)"
     )
     parser.add_argument(
         "--parallel", action="store_true",
-        help="Entrenar las 3 arquitecturas simultáneamente (requiere VRAM suficiente para las 3)"
+        help="Train the 3 architectures at once (needs enough VRAM for all 3)"
     )
     parser.add_argument(
         "--sequential", action="store_true",
-        help="Entrenar las 3 arquitecturas una detrás de otra (recomendado con GPU limitada)"
+        help="Train the 3 architectures one after another (recommended with a limited GPU)"
     )
     parser.add_argument(
         "--max-iters", type=int, default=None,
-        help="Parar cada entrenamiento en esta iteración exacta (anula el límite de tiempo por modelo)"
+        help="Stop each training at this exact iteration (overrides the per-model time limit)"
     )
     args = parser.parse_args()
 

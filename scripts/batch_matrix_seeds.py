@@ -1,45 +1,41 @@
 #!/usr/bin/env python
-"""E18 — Réplicas multi-semilla de la MATRIZ 3×3 completa (revisión ronda 4).
+"""E18 — multi-seed replicates of the complete 3×3 MATRIX.
 
-Responde a la objeción central de las revisiones del 2026-07-20 (IA2#1/IA3#1-2):
-la matriz de la Tabla 7 y la descomposición 82–92% descansan en UNA realización
-por celda (seed 2021). Este batch reentrena las 9 celdas con 2 semillas nuevas
-MUY DIFERENTES (7 y 424242) = 18 trainings de 20k, para dar a la Tabla 7
-media±σ y meter la varianza entre entrenamientos en la descomposición.
+The matrix of the cross-training table and the 82–92% decomposition rested on
+ONE realisation per cell (seed 2021). This batch retrains the 9 cells with 2
+new, VERY DIFFERENT seeds (7 and 424242) = 18 trainings of 20k iterations, to
+give the table mean±σ and to bring the variance between trainings into the
+decomposition.
 
-La especificación de cada celda NO sale de configs/*.yaml (algunos fueron
-sobrescritos después — verificado 2026-07-20: el YAML de ct_mamba_data_rtn ya
-no coincide con su log) sino de los LOGS reales de entrenamiento de las celdas
-oficiales, extraídos el 2026-07-20:
+The specification of each cell does NOT come from configs/*.yaml (some were
+overwritten later — checked 2026-07-20: the YAML of ct_mamba_data_rtn no longer
+matches its log) but from the actual training LOGS of the official cells,
+extracted on 2026-07-20:
 
-  celda           online  batch  datos
-  rrtn×RRTN       sí      4      REDS limpio (degrada el dataloader)
+  cell            online  batch  data
+  rrtn×RRTN       yes     4      clean REDS (the dataloader degrades)
   rrtn×RTN        no      4      cross_train_data_20260520_142038/rtn
   rrtn×MAMBA      no      4      cross_train_data_mamba_v4/mamba   (E10, _4)
   rtn ×RRTN       no      1      cross_train_data_20260520_142038/rrtn
-  rtn ×RTN        sí      1      REDS limpio
+  rtn ×RTN        yes     1      clean REDS
   rtn ×MAMBA      no      1      cross_train_data_mamba_v4/mamba
   mamba×RRTN      no      3      cross_train_data_20260520_142038/rrtn
   mamba×RTN       no      3      cross_train_data_20260520_142038/rtn
-  mamba×MAMBA     sí      3      REDS limpio (nativa; la 2021 oficial es el
-                                 ckpt@20k de RNN_Swin_4_reds_320x180)
+  mamba×MAMBA     yes     3      clean REDS (native; the official 2021 is the
+                                 ckpt@20k of RNN_Swin_4_reds_320x180)
 
-Uso (Laura: mamba+rrtn caben juntas en la GPU de 49 GB; rtn después):
-  PY=/home/laura/miniconda3/envs/rrtn/bin/python
-  $PY paper/scripts/batch_matrix_seeds.py --list
-  nohup $PY paper/scripts/batch_matrix_seeds.py --run --arch mamba --force \
-      > paper/logs/ms_mamba_$(date +%Y%m%d_%H%M%S).log 2>&1 &
-  nohup $PY paper/scripts/batch_matrix_seeds.py --run --arch rrtn --force \
-      > paper/logs/ms_rrtn_$(date +%Y%m%d_%H%M%S).log 2>&1 &
-  # rtn lo lanza ms_waiter_rtn.sh cuando los dos anteriores terminan
+Usage (mamba and rrtn fit together on a 49 GB GPU; rtn afterwards):
+  python batch_matrix_seeds.py --list
+  python batch_matrix_seeds.py --run --arch mamba --force
+  python batch_matrix_seeds.py --run --arch rrtn --force
+  python batch_matrix_seeds.py --run --arch rtn      # once the other two have finished
 
-Al terminar todo:
-  $PY paper/scripts/batch_matrix_seeds.py --analyze
-  → paper/data/AL_matriz_semillas.csv (+ _resumen con media±σ por celda×métrica)
+When everything has finished:
+  python batch_matrix_seeds.py --analyze
+  → data/AL_matriz_semillas.csv (+ _resumen with mean±σ per cell×metric)
 
-CDC: no lo calcula este batch; las inferencias quedan en OUTPUT/ms_* y
-metricas/fair_eval/matrix_seeds/ para pasarles calcular_cdc_crossarch.py
-adaptado (análisis posterior).
+CDC is not computed by this batch; the inferences stay in OUTPUT/ms_* and
+metricas/fair_eval/matrix_seeds/ for a later analysis.
 """
 
 import argparse
@@ -61,23 +57,23 @@ FAIR = bsa.FAIR
 LOGDIR = bsa.LOGDIR
 HERR = PROJECT / "herramientas"
 
-SEEDS_NEW = [7, 424242]     # muy separadas entre sí y de la 2021/2022/2023 usadas antes
-SEED_BASE = 2021            # la matriz oficial (Tabla 7)
+SEEDS_NEW = [7, 424242]     # far apart from each other and from the 2021/2022/2023 used before
+SEED_BASE = 2021            # the official matrix
 
-REDS_TRAIN = Path("/home/laura/CycleGAN/00Databases/REDS/COMPARACION/ORIGINALES/train")
+REDS_TRAIN = Path("<DATA_ROOT>/REDS/COMPARACION/ORIGINALES/train")
 CT_DATA = PROJECT / "cross_train_data_20260520_142038"
 CT_V4 = PROJECT / "cross_train_data_mamba_v4"
 NOREF_20CLIPS = PROJECT / "dataset" / "cine_real_20clips"
 
-# Base YAML por arquitectura para los campos que NO son de datos.
-# Verificado 2026-07-20 que estos tres coinciden con los logs de sus celdas.
+# Base YAML per architecture for the fields that are NOT data fields.
+# Checked 2026-07-20 that these three match the logs of their cells.
 BASE_YAML = {
     "rrtn": bsa.RRTN_REPO / "configs" / "ct_rrtn_data_rrtn_20260527_144043.yaml",
     "rtn": bsa.RTN_REPO / "configs" / "ct_rtn_data_rtn_20260527_081221.yaml",
     "mamba": bsa.MAMBA_REPO / "configs" / "RNN_Swin_4_reds_320x180.yaml",
 }
 
-# (arch, regime, online, gt_root, lq_root, batch) — del bloque verificado arriba
+# (arch, regime, online, gt_root, lq_root, batch) — from the block checked above
 CELLS = [
     ("rrtn", "RRTN", True, REDS_TRAIN, REDS_TRAIN, 4),
     ("rrtn", "RTN", False, CT_DATA / "rtn/GT/train", CT_DATA / "rtn/LQ/train", 4),
@@ -92,7 +88,7 @@ CELLS = [
 
 METRICS = ["PSNR", "SSIM", "LPIPS", "DISTS"]
 
-# per_cell oficiales (seed 2021) de la Tabla 7 vigente (columna MAMBA = v4/E10)
+# official per_cell files (seed 2021) of the current table (MAMBA column = v4/E10)
 OFFICIAL_2021 = {
     ("rrtn", "RRTN"): FAIR / "cross_arch" / "per_cell_rrtn__RRTN.csv",
     ("rrtn", "RTN"): FAIR / "cross_arch" / "per_cell_rrtn__RTN.csv",
@@ -112,8 +108,8 @@ def cell_name(arch: str, regime: str, seed: int) -> str:
 
 def make_config(arch: str, regime: str, online: bool, gt: Path, lq: Path,
                 batch: int, seed: int) -> Path:
-    """Config de la celda reseed: base del arch + campos de datos verificados +
-    seed. Si ya existe NO se regenera (config congelado = registro del arm)."""
+    """Config of the reseeded cell: the arch's base + the checked data fields +
+    seed. If it already exists it is NOT regenerated (frozen config = record of the arm)."""
     repo = bsa.ARCH[arch]["repo"]
     name = cell_name(arch, regime, seed)
     dst = repo / "configs" / f"{name}.yaml"
@@ -148,17 +144,17 @@ def make_config(arch: str, regime: str, online: bool, gt: Path, lq: Path,
 
 
 def eval_arch_seed(arch: str, seed: int, dry: bool = False) -> None:
-    """Evalúa el trío de celdas de (arch, seed): full-ref en el testset justo y
-    no-ref sobre los 20 clips de cine real (mismo input que la Tabla 7)."""
+    """Evaluate the three cells of (arch, seed): full-reference on the fair test set and
+    no-reference on the 20 real-film clips (the same input as the matrix table)."""
     out_dir = FAIR / "matrix_seeds" / f"{arch}_s{seed}"
     cells = [(a, r) for a, r, *_ in CELLS if a == arch]
     missing = [r for _, r in cells
                if not bsa.ckpt_path(cell_name(arch, r, seed), arch).exists()]
     if missing:
-        bsa.log(f"[eval:{arch}_s{seed}] faltan checkpoints {missing} — se pospone")
+        bsa.log(f"[eval:{arch}_s{seed}] checkpoints missing {missing} — postponed")
         return
     if (out_dir / "comparison_crossarch.csv").exists():
-        bsa.log(f"[eval:{arch}_s{seed}] ya existe — saltando")
+        bsa.log(f"[eval:{arch}_s{seed}] already exists — skipping")
         return
     extra = [f"{arch}:MS_{r}:{bsa.ARCH[arch]['repo'] / 'OUTPUT' / cell_name(arch, r, seed)}"
              for _, r in cells]
@@ -181,7 +177,7 @@ def eval_arch_seed(arch: str, seed: int, dry: bool = False) -> None:
 def run(arch: str, dry: bool = False, force: bool = False) -> None:
     busy = bsa.gpu_busy()
     if busy and not dry and not force:
-        bsa.log(f"GPU ocupada, no arranco (usa --force para compartir): {busy}")
+        bsa.log(f"GPU busy, not starting (use --force to share it): {busy}")
         sys.exit(1)
     queue = [(a, r, on, gt, lq, b, s)
              for s in SEEDS_NEW for a, r, on, gt, lq, b in CELLS if a == arch]
@@ -191,13 +187,13 @@ def run(arch: str, dry: bool = False, force: bool = False) -> None:
         make_config(a, r, on, gt, lq, b, s)
         ok = bsa.train_arm(name, a, {}, dry=dry)
         if not ok:
-            bsa.log(f"[FAIL] {name} — la cola continúa (reintento al final)")
+            bsa.log(f"[FAIL] {name} — the queue goes on (retried at the end)")
             pending.append((a, r, on, gt, lq, b, s))
-        # evalúa el trío de la semilla en cuanto está completo
+        # evaluate the seed's three cells as soon as they are complete
         if not dry:
             eval_arch_seed(a, s)
-    # un reintento para fallos transitorios (p.ej. OOM compartiendo GPU:
-    # al final de la cola es probable que la otra arquitectura ya terminara)
+    # one retry for transient failures (e.g. OOM while sharing the GPU:
+    # by the end of the queue the other architecture has probably finished)
     for a, r, on, gt, lq, b, s in pending:
         name = cell_name(a, r, s)
         bsa.log(f"[retry] {name}")
@@ -207,7 +203,7 @@ def run(arch: str, dry: bool = False, force: bool = False) -> None:
     if not dry:
         for s in SEEDS_NEW:
             eval_arch_seed(arch, s)
-    bsa.log(f"batch matrix-seeds {arch} terminado. Cuando estén las 3 archs: --analyze")
+    bsa.log(f"batch matrix-seeds {arch} finished. Once all 3 archs are done: --analyze")
 
 
 def list_status() -> None:
@@ -247,18 +243,18 @@ def analyze() -> None:
                     rows.append({"arch": a, "regime": r, "seed": s, "metric": m,
                                  "media": df[m].mean(), "n_clips": len(df)})
     if not rows:
-        print("Sin datos aún (¿corrieron trainings y evals?)")
+        print("No data yet (did the trainings and evaluations run?)")
         return
     df = pd.DataFrame(rows)
     df.to_csv(out, index=False)
     piv = (df.groupby(["arch", "regime", "metric"])["media"]
              .agg(n_seeds="count", media_seeds="mean", sd_seeds="std").reset_index())
     piv.to_csv(out.with_name("AL_matriz_semillas_resumen.csv"), index=False)
-    print("Media ± σ entre semillas por celda×métrica (full-reference):")
+    print("Mean ± σ across seeds per cell×metric (full-reference):")
     print(piv.to_string(index=False, float_format=lambda x: f"{x:.4f}"))
     print(f"\n→ {out}\n→ {out.with_name('AL_matriz_semillas_resumen.csv')}")
-    print("\nSiguiente: Tabla 7 con ±σ + re-correr anova_regimen_arquitectura.py "
-          "con el factor semilla; CDC de las celdas nuevas con calcular_cdc_crossarch.py adaptado.")
+    print("\nNext: the matrix table with ±σ, and the analysis of variance rerun "
+          "with seed as a factor.")
 
 
 def main() -> None:
@@ -269,9 +265,9 @@ def main() -> None:
     g.add_argument("--list", action="store_true")
     g.add_argument("--analyze", action="store_true")
     ap.add_argument("--arch", choices=["rrtn", "rtn", "mamba"],
-                    help="obligatorio con --run/--dry-run: qué arquitectura entrena esta cola")
+                    help="required with --run/--dry-run: the architecture this queue trains")
     ap.add_argument("--force", action="store_true",
-                    help="arrancar aunque haya otro proceso en la GPU (compartir)")
+                    help="start even if another process is on the GPU (share it)")
     args = ap.parse_args()
     if args.list:
         list_status()

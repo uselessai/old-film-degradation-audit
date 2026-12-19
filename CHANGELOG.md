@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased — public tree tidied
+
+- The four publications of `documentary_audit/` and their extracted text are no
+  longer redistributed. `corpus/SOURCES.md` identifies each one (authors,
+  venue, DOI); `SHA256SUMS` keeps the hash of the inspected copies, and the
+  verifier checks whichever copies are put back.
+- Comments, docstrings and messages of `recipes/cross_train_all_architectures.py`,
+  `recipes/build_fair_testset.py`, `scripts/batch_matrix_seeds.py` and the three
+  patches are in English. The code is unchanged: the parsed syntax tree of each
+  file, and of the code each patch produces, differs only in those texts.
+  Files whose bytes are pinned by the E19 provenance (`eval_fair_testset.py`,
+  `scripts/eval_fair_cross_arch.py`) and their byte copies are left as they ran.
+- Absolute paths of the study machine in `scripts/` are written `<PROJECT_ROOT>`,
+  `<DATA_ROOT>` and `<HOME>`, as in `recipes/`.
+- Scripts that only served the manuscript's local build (`estado.sh`,
+  `preflight_repro_release.sh`, `empaquetar_repro_bundle.sh`,
+  `chain_e18_close_then_e19.sh`, `check_highlights.py`,
+  `make_graphical_abstract.py`) are removed.
+
 ## v1.2.1 — metadata says what the release is
 
 Content-identical to v1.2.0. It exists because v1.2.0 was published while

@@ -47,13 +47,13 @@ import time
 from datetime import datetime
 from pathlib import Path
 
-ROOT = Path("/home/laura/02ImproveData")
+ROOT = Path("<PROJECT_ROOT>")
 RTN = ROOT / "zBringing-Old-Films-Back-to-Life"
 PAPER = ROOT / "paper"
 PROTOCOL = PAPER / "treatment_identity"
 LOGS = PAPER / "logs"
 CERTS = PAPER / "data" / "e19_certificates"
-PY = "/home/laura/miniconda3/envs/rrtn/bin/python"
+PY = "<HOME>/miniconda3/envs/rrtn/bin/python"
 
 # Both arms consume this frozen bank, byte for byte.
 DATA_GT = ROOT / "cross_train_data_20260520_142038" / "rtn" / "GT" / "train"

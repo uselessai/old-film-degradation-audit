@@ -7,8 +7,8 @@ index 4c484f1..d160c80 100644
          frame_pil = transfer_1(x)
          frame_cv2 = transfer_2(frame_pil.convert("RGB"))
 -        GT_cv2 = add_sharpening(frame_cv2)
-+        # Ablacion GT-sharpening (paper 02ImproveData): MAMBA_GT_SHARPEN=0 desactiva
-+        # el USM heredado de real-ESRGAN sobre el GT; por defecto se mantiene (=1).
++        # GT-sharpening ablation: MAMBA_GT_SHARPEN=0 turns off the USM inherited
++        # from Real-ESRGAN on the GT; by default it is kept (=1).
 +        if os.environ.get('MAMBA_GT_SHARPEN', '1') != '0':
 +            GT_cv2 = add_sharpening(frame_cv2)
 +        else:
@@ -25,11 +25,11 @@ index 4c484f1..d160c80 100644
  
          x2=degradation_v3(x1, distortion_sequence, distortion_degree, distortion_probability)
 -        x3=color_jitter(x2)
-+        # Ablacion leave-one-out color jitter (paper 02ImproveData, port del
-+        # RRTN_DISABLE_OPS a MAMBA): MAMBA_DISABLE_COLORJITTER=1 salta el color_jitter
-+        # heredado; por defecto (=0) el flujo es IDENTICO al heredado.
++        # Leave-one-out colour-jitter ablation (a port of RRTN_DISABLE_OPS
++        # to MAMBA): MAMBA_DISABLE_COLORJITTER=1 skips the inherited color_jitter;
++        # by default (=0) the flow is IDENTICAL to the inherited one.
 +        if os.environ.get('MAMBA_DISABLE_COLORJITTER', '0') != '0':
-+            x3 = x2.convert('L')  # mismo gris que color_jitter, SIN el jitter (port exacto del brazo RRTN)
++            x3 = x2.convert('L')  # same grey as color_jitter, WITHOUT the jitter (exact port of the RRTN arm)
 +        else:
 +            x3=color_jitter(x2)
  
@@ -39,10 +39,10 @@ index 4c484f1..d160c80 100644
  
          frame_pil = transfer_1(x)
          frame_cv2 = transfer_2(frame_pil.convert("RGB"))
-+        # Hallazgo de auditoria (paper 02ImproveData): la _5 original NO afila el GT
-+        # (los autores dejaron add_sharpening comentado, a diferencia de la _4).
-+        # MAMBA_5_GT_SHARPEN=1 lo reactiva para aislar el factor "curriculum" en la
-+        # ablacion E6; por defecto (=0) se conserva el codigo tal como lo escribieron.
++        # Audit finding: the original _5 does NOT sharpen the GT (the authors left
++        # add_sharpening commented out, unlike in _4). MAMBA_5_GT_SHARPEN=1
++        # turns it back on to isolate the "curriculum" factor in ablation E6;
++        # by default (=0) the code is kept as its authors wrote it.
          # GT_cv2 = add_sharpening(frame_cv2)
 -        GT_cv2 = frame_cv2
 +        if os.environ.get('MAMBA_5_GT_SHARPEN', '0') != '0':
@@ -129,11 +129,11 @@ index c6fccb4..13ff5ee 100644
              img_gts, img_lqs = paired_random_crop(img_gts, img_lqs, gt_size_w, gt_size_h, self.scale, clip_name)
 -            img_lqs, img_gts = degradation_video_list_4(img_gts, texture_url=self.data_config['texture_template'])
 +            if not self.use_precomputed_lq_in_train:
-+                # Ablacion E6 (paper 02ImproveData): MAMBA_DEG_LIST=5 activa la
-+                # degradation_video_list_5 (curriculum de severidad) que los autores
-+                # dejaron sin llamar. OJO: la _5 devuelve escala [0,255] (no es
-+                # drop-in con la _4, que devuelve [0,1]) -> se reescala aqui.
-+                # MAMBA_DEG_DEGREE elige la severidad (0 suave / 1 media / 2 fuerte).
++                # Ablation E6: MAMBA_DEG_LIST=5 turns on degradation_video_list_5
++                # (a severity curriculum) that the authors left uncalled. NOTE: _5
++                # returns the [0,255] scale (it is not a drop-in for _4, which
++                # returns [0,1]) -> it is rescaled here. MAMBA_DEG_DEGREE chooses
++                # the severity (0 mild / 1 medium / 2 strong).
 +                if os.environ.get('MAMBA_DEG_LIST', '4') == '5':
 +                    from VP_code.data.Data_Degradation.util import degradation_video_list_5
 +                    img_lqs, img_gts = degradation_video_list_5(

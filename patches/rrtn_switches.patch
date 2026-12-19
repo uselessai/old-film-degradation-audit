@@ -9,8 +9,8 @@ index 2f2c980..532ab55 100644
 -def degradation_v3(image, distortion_sequence, distortion_degree, distortion_probability, verbose=False):
 +def degradation_v3(image, distortion_sequence, distortion_degree, distortion_probability, verbose=False, disabled_ops=None):
  
-+    # Ablacion E5 (paper 02ImproveData): disabled_ops permite saltar operadores
-+    # individuales del menu heredado. None/vacio = comportamiento original exacto.
++    # Ablation E5: disabled_ops skips single operators of the inherited
++    # menu. None/empty = exactly the original behaviour.
 +    if disabled_ops is None:
 +        disabled_ops = ()
      P=1.0
@@ -36,15 +36,15 @@ index 2f2c980..532ab55 100644
      degraded=[]
      gt_L=[]
  
-+    # Ablaciones E4/E5 (paper 02ImproveData). Por defecto TODO queda como el
-+    # pipeline heredado; las env-vars activan cada brazo experimental:
-+    #   RRTN_OVERLAY_MODE = frame    -> heredado: textura nueva del banco POR FRAME,
-+    #                                   con prob. 0.2 modo moving-line coherente.
-+    #                       coherent -> fuerza 100% moving-line (overlay persistente
-+    #                                   que se desplaza de forma continua).
-+    #                       none     -> sin overlays del banco (solo operadores).
-+    #   RRTN_DISABLE_OPS  = lista separada por comas entre
-+    #                       {blur,noise,jpeg,downsample,colorjitter}; vacio = nada.
++    # Ablations E4/E5. By default EVERYTHING stays as the inherited
++    # pipeline; the environment variables turn on each experimental arm:
++    #   RRTN_OVERLAY_MODE = frame    -> inherited: a new bank texture PER FRAME,
++    #                                   with prob. 0.2 coherent moving-line mode.
++    #                       coherent -> forces 100% moving-line (a persistent overlay
++    #                                   that moves continuously).
++    #                       none     -> no overlays from the bank (operators only).
++    #   RRTN_DISABLE_OPS  = comma-separated list among
++    #                       {blur,noise,jpeg,downsample,colorjitter}; empty = none.
 +    overlay_mode = os.environ.get('RRTN_OVERLAY_MODE', 'frame')
 +    disabled_ops = {s.strip() for s in os.environ.get('RRTN_DISABLE_OPS', '').split(',') if s.strip()}
 +
@@ -71,8 +71,8 @@ index 2f2c980..532ab55 100644
          frame_pil = transfer_1(x)
          frame_np = np.array(frame_pil) / 255.
 -        gt_L.append(np.expand_dims(np.clip(add_sharpening(frame_np), 0, 1), -1))
-+        # Ablacion GT-sharpening (paper 02ImproveData): RRTN_GT_SHARPEN=0 desactiva
-+        # el USM heredado de real-ESRGAN sobre el GT; por defecto se mantiene (=1).
++        # GT-sharpening ablation: RRTN_GT_SHARPEN=0 turns off the USM inherited
++        # from Real-ESRGAN on the GT; by default it is kept (=1).
 +        if os.environ.get('RRTN_GT_SHARPEN', '1') != '0':
 +            frame_np = add_sharpening(frame_np)
 +        gt_L.append(np.expand_dims(np.clip(frame_np, 0, 1), -1))
@@ -179,7 +179,7 @@ index b7c7263..82b112f 100644
  from VP_code.data.dataset import Film_dataset_1
 +try:
 +    from VP_code.data.dataset_online_interface import Film_dataset_online_interface
-+except Exception:  # pragma: no cover - solo se usa si dataset_class == 'online_interface'
++except Exception:  # pragma: no cover - used only if dataset_class == 'online_interface'
 +    Film_dataset_online_interface = None
  from VP_code.utils.util import set_device, seed_worker
  from VP_code.utils.data_util import tensor2img
@@ -198,32 +198,32 @@ index b7c7263..82b112f 100644
 +        self._ssim_tolerance = float(self._early_stop_settings.get('ssim_tolerance', 0.005))
 +        self._no_improve_patience = int(self._early_stop_settings.get('no_improve_patience', 2))
 +        self._no_improve_min_delta = float(self._early_stop_settings.get('no_improve_min_delta', 1e-4))
-+        self._enforce_loss_check = bool(self._early_stop_settings.get('enforce_loss_check', True))  # codigo añadido 2026
-+        self._check_iters = set()  # codigo añadido 2026
-+        configured_check_iters = self._early_stop_settings.get('check_iters', [])  # codigo añadido 2026
-+        if isinstance(configured_check_iters, (list, tuple)):  # codigo añadido 2026
-+            for check_iter in configured_check_iters:  # codigo añadido 2026
-+                try:  # codigo añadido 2026
-+                    self._check_iters.add(int(check_iter))  # codigo añadido 2026
-+                except (TypeError, ValueError):  # codigo añadido 2026
-+                    continue  # codigo añadido 2026
-+        self._custom_metric_targets = {}  # codigo añadido 2026
-+        configured_targets = self._early_stop_settings.get('custom_metric_targets', {})  # codigo añadido 2026
-+        if isinstance(configured_targets, dict):  # codigo añadido 2026
-+            for iter_key, metrics in configured_targets.items():  # codigo añadido 2026
-+                try:  # codigo añadido 2026
-+                    parsed_iter = int(iter_key)  # codigo añadido 2026
-+                except (TypeError, ValueError):  # codigo añadido 2026
-+                    continue  # codigo añadido 2026
-+                if not isinstance(metrics, dict):  # codigo añadido 2026
-+                    continue  # codigo añadido 2026
-+                slot = {}  # codigo añadido 2026
-+                if metrics.get('PSNR') is not None:  # codigo añadido 2026
-+                    slot['PSNR'] = float(metrics.get('PSNR'))  # codigo añadido 2026
-+                if metrics.get('SSIM') is not None:  # codigo añadido 2026
-+                    slot['SSIM'] = float(metrics.get('SSIM'))  # codigo añadido 2026
-+                if slot:  # codigo añadido 2026
-+                    self._custom_metric_targets[parsed_iter] = slot  # codigo añadido 2026
++        self._enforce_loss_check = bool(self._early_stop_settings.get('enforce_loss_check', True))  # added in 2026
++        self._check_iters = set()  # added in 2026
++        configured_check_iters = self._early_stop_settings.get('check_iters', [])  # added in 2026
++        if isinstance(configured_check_iters, (list, tuple)):  # added in 2026
++            for check_iter in configured_check_iters:  # added in 2026
++                try:  # added in 2026
++                    self._check_iters.add(int(check_iter))  # added in 2026
++                except (TypeError, ValueError):  # added in 2026
++                    continue  # added in 2026
++        self._custom_metric_targets = {}  # added in 2026
++        configured_targets = self._early_stop_settings.get('custom_metric_targets', {})  # added in 2026
++        if isinstance(configured_targets, dict):  # added in 2026
++            for iter_key, metrics in configured_targets.items():  # added in 2026
++                try:  # added in 2026
++                    parsed_iter = int(iter_key)  # added in 2026
++                except (TypeError, ValueError):  # added in 2026
++                    continue  # added in 2026
++                if not isinstance(metrics, dict):  # added in 2026
++                    continue  # added in 2026
++                slot = {}  # added in 2026
++                if metrics.get('PSNR') is not None:  # added in 2026
++                    slot['PSNR'] = float(metrics.get('PSNR'))  # added in 2026
++                if metrics.get('SSIM') is not None:  # added in 2026
++                    slot['SSIM'] = float(metrics.get('SSIM'))  # added in 2026
++                if slot:  # added in 2026
++                    self._custom_metric_targets[parsed_iter] = slot  # added in 2026
 +        default_target_log = os.path.join(
 +            config['path']['root'],
 +            'OUTPUT',
@@ -234,15 +234,15 @@ index b7c7263..82b112f 100644
 +        self._target_log_reference = self._load_target_log_reference(self._target_log_path)
  
          # Define dataset and dataloader first
-+        # Selección de clase de dataset (backward-compatible: por defecto Film_dataset_1).
-+        # 'online_interface' => degradación ONLINE con la interfaz (Fix A, ver doc 13).
++        # Choice of dataset class (backward-compatible: Film_dataset_1 by default).
++        # 'online_interface' => ONLINE degradation through the interface (Fix A).
 +        train_dataset_class = config['datasets']['train'].get('dataset_class', 'default')
          if config['datasets']['train']['name'] == 'REDS':
 -            self.train_dataset = Film_dataset_1(config['datasets']['train'])
 +            if train_dataset_class == 'online_interface':
 +                if Film_dataset_online_interface is None:
 +                    raise ImportError('No se pudo importar Film_dataset_online_interface')
-+                self.logger.info('[dataset] Usando Film_dataset_online_interface (degradación online).')
++                self.logger.info('[dataset] Using Film_dataset_online_interface (online degradation).')
 +                self.train_dataset = Film_dataset_online_interface(config['datasets']['train'])
 +            else:
 +                self.train_dataset = Film_dataset_1(config['datasets']['train'])
@@ -280,8 +280,8 @@ index b7c7263..82b112f 100644
          self.netG = set_device(net.Video_Backbone(flow_estimator_path=opts.flow_path, num_recursion=opts.num_recursion))
          self.print_network(self.netG, self.opts.model_name)
  
-+        # Carga de pesos preentrenados para fine-tuning (Fix A opción 1, ver doc 13).
-+        # Backward-compatible: el YAML base trae pretrain_network_g: ~ => no-op.
++        # Loading pretrained weights for fine-tuning (Fix A, option 1).
++        # Backward-compatible: the base YAML has pretrain_network_g: ~ => no-op.
 +        pretrain_path = config.get('path', {}).get('pretrain_network_g', None)
 +        if pretrain_path:
 +            if not os.path.isfile(pretrain_path):
@@ -308,7 +308,7 @@ index b7c7263..82b112f 100644
              return log_dict
  
 +    def _load_target_log_reference(self, log_path):
-+        """Parsea el log objetivo y extrae métricas/pérdidas por iteración."""
++        """Parse the target log and extract metrics/losses per iteration."""
 +        if not self._early_stop_enabled:
 +            return {}
 +
@@ -370,30 +370,30 @@ index b7c7263..82b112f 100644
 +        )
 +        return reference
 +
-+    def _reference_for_iter(self, current_iter):  # codigo añadido 2026
-+        reference = dict(self._target_log_reference.get(int(current_iter), {}))  # codigo añadido 2026
-+        custom_reference = self._custom_metric_targets.get(int(current_iter))  # codigo añadido 2026
-+        if custom_reference:  # codigo añadido 2026
-+            reference.update(custom_reference)  # codigo añadido 2026
-+        if not reference:  # codigo añadido 2026
-+            return None  # codigo añadido 2026
-+        return reference  # codigo añadido 2026
++    def _reference_for_iter(self, current_iter):  # added in 2026
++        reference = dict(self._target_log_reference.get(int(current_iter), {}))  # added in 2026
++        custom_reference = self._custom_metric_targets.get(int(current_iter))  # added in 2026
++        if custom_reference:  # added in 2026
++            reference.update(custom_reference)  # added in 2026
++        if not reference:  # added in 2026
++            return None  # added in 2026
++        return reference  # added in 2026
 +
 +    def _should_early_stop(self, current_iter, validated_this_iter):
-+        """Compara el estado actual contra el log objetivo y decide si se cancela."""
++        """Compare the current state with the target log and decide whether to cancel."""
 +        if not self._early_stop_enabled:
 +            return False, ''
 +
-+        if self._check_iters and int(current_iter) not in self._check_iters:  # codigo añadido 2026
++        if self._check_iters and int(current_iter) not in self._check_iters:  # added in 2026
 +            return False, ''
 +
-+        reference = self._reference_for_iter(current_iter)  # codigo añadido 2026
++        reference = self._reference_for_iter(current_iter)  # added in 2026
 +        if reference is None:
 +            return False, ''
 +
 +        reasons = []
 +
-+        if self._enforce_loss_check:  # codigo añadido 2026
++        if self._enforce_loss_check:  # added in 2026
 +            for loss_name in ('loss_pix', 'loss_perceptual'):
 +                current_value = self.log_dict.get(loss_name)
 +                target_value = reference.get(loss_name)
@@ -423,7 +423,7 @@ index b7c7263..82b112f 100644
 +                        f'SSIM={float(current_ssim):.4f} < target={float(target_ssim):.4f} - tol={self._ssim_tolerance:.4f}'
 +                    )
 +
-+        if self._enforce_loss_check:  # codigo añadido 2026
++        if self._enforce_loss_check:  # added in 2026
 +            current_loss_score = 0.0
 +            if self.log_dict.get('loss_pix') is not None:
 +                current_loss_score += float(self.log_dict['loss_pix'])
@@ -553,7 +553,7 @@ index 2120874..0bfac3a 100644
      """
      msg = '\n'
      for k, v in opt.items():
-+        key_str = str(k)  # codigo añadido 2026
++        key_str = str(k)  # added in 2026
          if isinstance(v, dict):
 -            msg += ' ' * (indent_level * 2) + k + ':['
 +            msg += ' ' * (indent_level * 2) + key_str + ':['

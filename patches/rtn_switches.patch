@@ -6,12 +6,12 @@ index 8b0e932..9c03183 100644
      distortion_probability = [random.uniform(0, 1) for i in range(4)]
      ##
  
-+    # Ablacion E17 (paper 02ImproveData): politica temporal del overlay, port
-+    # exacto del switch RRTN_OVERLAY_MODE. Con el default ('frame') el flujo y el
-+    # consumo de RNG son IDENTICOS al heredado (misma llamada a random.uniform).
-+    #   RTN_OVERLAY_MODE = frame    -> heredado (20% moving-line coherente)
-+    #                      coherent -> 100% moving-line persistente
-+    #                      none     -> sin overlays del banco
++    # Ablation E17: temporal policy of the overlay, an exact port of the
++    # RRTN_OVERLAY_MODE switch. With the default ('frame') the flow and the RNG
++    # consumption are IDENTICAL to the inherited ones (same random.uniform call).
++    #   RTN_OVERLAY_MODE = frame    -> inherited (20% coherent moving-line)
++    #                      coherent -> 100% persistent moving-line
++    #                      none     -> no overlays from the bank
 +    overlay_mode = os.environ.get('RTN_OVERLAY_MODE', 'frame')
 +
      moving_line_flag = False
@@ -25,8 +25,8 @@ index 8b0e932..9c03183 100644
          frame_pil = transfer_1(x)
          frame_cv2 = transfer_2(frame_pil.convert("RGB"))
 -        GT_cv2 = add_sharpening(frame_cv2)
-+        # Ablacion GT-sharpening (paper 02ImproveData): RTN_GT_SHARPEN=0 desactiva
-+        # el USM heredado de real-ESRGAN sobre el GT; por defecto se mantiene (=1).
++        # GT-sharpening ablation: RTN_GT_SHARPEN=0 turns off the USM inherited
++        # from Real-ESRGAN on the GT; by default it is kept (=1).
 +        if os.environ.get('RTN_GT_SHARPEN', '1') != '0':
 +            GT_cv2 = add_sharpening(frame_cv2)
 +        else:
@@ -45,11 +45,11 @@ index 8b0e932..9c03183 100644
  
          x2=degradation_v3(x1, distortion_sequence, distortion_degree, distortion_probability)
 -        x3=color_jitter(x2)
-+        # Ablacion leave-one-out color jitter (paper 02ImproveData, port del
-+        # RRTN_DISABLE_OPS a RTN): RTN_DISABLE_COLORJITTER=1 salta el color_jitter
-+        # heredado; por defecto (=0) el flujo es IDENTICO al heredado.
++        # Leave-one-out colour-jitter ablation (a port of RRTN_DISABLE_OPS
++        # to RTN): RTN_DISABLE_COLORJITTER=1 skips the inherited color_jitter;
++        # by default (=0) the flow is IDENTICAL to the inherited one.
 +        if os.environ.get('RTN_DISABLE_COLORJITTER', '0') != '0':
-+            x3 = x2.convert('L')  # mismo gris que color_jitter, SIN el jitter (port exacto del brazo RRTN)
++            x3 = x2.convert('L')  # same grey as color_jitter, WITHOUT the jitter (exact port of the RRTN arm)
 +        else:
 +            x3=color_jitter(x2)
  
@@ -97,19 +97,19 @@ index 23506f1..cfd5e9f 100644
          img_gts = []
          img_lqs = []
 +
-+        # Experimento prospectivo (paper 02ImproveData). DOS interruptores, ambos
-+        # con default = comportamiento heredado EXACTO. Con las env-vars sin
-+        # definir, esta funcion es byte-identica a la original.
++        # Experiment E19. TWO switches, both defaulting to the EXACT inherited
++        # behaviour. With the environment variables unset, this function is
++        # byte-identical to the original.
 +        #
-+        #   RTN_FRAME_INDEX = legacy_prefix   -> heredado: abre new_clip_sequence[tmp_id],
-+        #                                        es decir SIEMPRE el prefijo del clip,
-+        #                                        ignorando la ventana temporal calculada.
-+        #                     correct_window  -> abre el frame que el sampler eligio.
++        #   RTN_FRAME_INDEX = legacy_prefix   -> inherited: opens new_clip_sequence[tmp_id],
++        #                                        that is, ALWAYS the prefix of the clip,
++        #                                        ignoring the computed temporal window.
++        #                     correct_window  -> opens the frame the sampler chose.
 +        #
-+        #   RTN_PRECOMPUTED_LQ = 0            -> heredado: en train re-degrada el GT online
-+        #                                        (el flag use_precomputed_lq_in_train del
-+        #                                        YAML NO existe en este loader).
-+        #                        1            -> rama congelada real: abre el LQ emparejado.
++        #   RTN_PRECOMPUTED_LQ = 0            -> inherited: in training, re-degrades the GT online
++        #                                        (the YAML's use_precomputed_lq_in_train
++        #                                        flag does NOT exist in this loader).
++        #                        1            -> a real frozen branch: opens the paired LQ.
 +        _frame_mode = os.environ.get('RTN_FRAME_INDEX', 'legacy_prefix')
 +        _use_pre = os.environ.get('RTN_PRECOMPUTED_LQ', '0') != '0' and self.is_train
 +
@@ -140,8 +140,8 @@ index 23506f1..cfd5e9f 100644
 -            img_gts, img_lqs = paired_random_crop(img_gts, img_lqs, gt_size_w, gt_size_h, self.scale, clip_name)
 -            img_lqs, img_gts = degradation_video_list_4(img_gts, texture_url=self.data_config['texture_template'])
 +            if _use_pre:
-+                # Rama congelada: LQ y GT emparejados, mismo crop, SIN re-degradar
-+                # y SIN volver a afilar un GT que ya viene afilado del banco.
++                # Frozen branch: LQ and GT paired, same crop, WITHOUT re-degrading
++                # and WITHOUT sharpening again a GT that comes sharpened from the bank.
 +                img_gts, img_lqs = paired_random_crop(img_gts, img_lqs, gt_size_w, gt_size_h, self.scale, clip_name)
 +            else:
 +                img_lqs = img_gts

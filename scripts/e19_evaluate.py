@@ -8,18 +8,18 @@ the six configurations can be reconstructed from disk.
 
 Read-only preflight (safe while training is still in progress)::
 
-    /home/laura/miniconda3/envs/rrtn/bin/python \
-      /home/laura/02ImproveData/paper/scripts/e19_evaluate.py --check
+    <HOME>/miniconda3/envs/rrtn/bin/python \
+      <PROJECT_ROOT>/paper/scripts/e19_evaluate.py --check
 
 Print the exact future call to the same fair evaluator used by E18::
 
-    /home/laura/miniconda3/envs/rrtn/bin/python \
-      /home/laura/02ImproveData/paper/scripts/e19_evaluate.py --print-command
+    <HOME>/miniconda3/envs/rrtn/bin/python \
+      <PROJECT_ROOT>/paper/scripts/e19_evaluate.py --print-command
 
 Run only after ``--check`` reports READY and the GPU is idle::
 
-    /home/laura/miniconda3/envs/rrtn/bin/python \
-      /home/laura/02ImproveData/paper/scripts/e19_evaluate.py --evaluate
+    <HOME>/miniconda3/envs/rrtn/bin/python \
+      <PROJECT_ROOT>/paper/scripts/e19_evaluate.py --evaluate
 
 ``--evaluate`` first freezes hashes of all six configs, certificates,
 checkpoints, completion logs, data manifests and relevant code.  It then calls
@@ -60,14 +60,14 @@ try:
 except ImportError as exc:  # pragma: no cover - depends on the selected Python
     raise SystemExit(
         "E19 evaluator requires PyYAML. Use "
-        "/home/laura/miniconda3/envs/rrtn/bin/python."
+        "<HOME>/miniconda3/envs/rrtn/bin/python."
     ) from exc
 
 
-ROOT = Path("/home/laura/02ImproveData")
+ROOT = Path("<PROJECT_ROOT>")
 PAPER = ROOT / "paper"
 RTN = ROOT / "zBringing-Old-Films-Back-to-Life"
-PYTHON = Path("/home/laura/miniconda3/envs/rrtn/bin/python")
+PYTHON = Path("<HOME>/miniconda3/envs/rrtn/bin/python")
 FAIR_EVALUATOR = ROOT / "herramientas" / "eval_fair_cross_arch.py"
 TRAIN_LAUNCHER = PAPER / "scripts" / "e19_prefix_vs_window.py"
 SELF = Path(__file__).resolve()
@@ -136,11 +136,11 @@ CODE_PATHS: tuple[Path, ...] = (
 
 STRICT_RUNTIME_ASSETS: tuple[Path, ...] = (
     RTN / "pretrained_models" / "raft-sintel.pth",
-    Path("/home/laura/.cache/torch/hub/checkpoints/alexnet-owt-7be5be79.pth"),
-    Path("/home/laura/.cache/torch/hub/checkpoints/dists_weights.pt"),
-    Path("/home/laura/.cache/torch/hub/checkpoints/vgg16-397923af.pth"),
+    Path("<HOME>/.cache/torch/hub/checkpoints/alexnet-owt-7be5be79.pth"),
+    Path("<HOME>/.cache/torch/hub/checkpoints/dists_weights.pt"),
+    Path("<HOME>/.cache/torch/hub/checkpoints/vgg16-397923af.pth"),
     Path(
-        "/home/laura/miniconda3/envs/rrtn/lib/python3.10/site-packages/"
+        "<HOME>/miniconda3/envs/rrtn/lib/python3.10/site-packages/"
         "lpips/weights/v0.1/alex.pth"
     ),
     PYTHON,

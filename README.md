@@ -57,7 +57,7 @@ experimental record.
 | `recipes/` | The test-set generation script with its deterministic per-clip seeds, and the frozen evaluation and cross-training drivers |
 | `environment_pip_freeze.txt` | Lockfile of the single environment every training and evaluation ran under |
 | `docs/` | Notes on reproduction and on what is and is not included here |
-| `documentary_audit/` | Frozen publication/README corpus for the four `UNDECL` decisions, extracted text, search and decision logs, SHA-256 manifest and executable verifier |
+| `documentary_audit/` | README corpus and publication record (authors, DOI, SHA-256 of the inspected PDF; the publications themselves are not redistributed) for the four `UNDECL` decisions, search and decision logs, SHA-256 manifest and executable verifier |
 | `archive/e19_protocol_snapshot_1.0.2/` | The complete source tree of the protocol version that certified E19, all 29 files with digests — the instrument changed afterwards, and both states are kept |
 | `archive/e19_campaign_source/` | Byte-exact snapshots of the E19 launcher and evaluator that the strict provenance record hashed; active v0.1.2 scripts correct their narrative but are not substituted for historical bytes |
 | `archive/superseded/` | Code that was replaced, with the reason. Nothing is deleted; nothing here should be run |
@@ -92,20 +92,12 @@ experimental record.
   archive/e19_protocol_snapshot_1.0.2` points it at the historical protocol;
   without that flag it reads the current tree and correctly refuses, because
   those are not the bytes that produced the result.
-- `check_highlights.py`, `make_graphical_abstract.py` — keep the separately
-  submitted deliverables from drifting away from the manuscript.
-- `preflight_repro_release.sh` — the local monorepo gate. Its `--static` and
-  `--final` modes need the manuscript, four working repositories, checkpoints,
-  logs and the full strict result. They are not public-clone checks.
 - `verify_public_release.sh` — the CPU-only public-release verifier. It runs
   from this repository alone and checks the E18 derivation, the 11-file E19
   public subset, E19 table arithmetic, certificates/configuration records,
   manifest records, both historical source snapshots and the internal-inventory
   metadata. It explicitly does not claim to verify omitted checkpoints,
   source/test frames or inference images.
-- `chain_e18_close_then_e19.sh` — waits for the GPU, closes the matrix campaign,
-  refuses to continue if fewer than 27 cells are present, then starts the paired
-  experiment.
 
 ## Reproducing
 

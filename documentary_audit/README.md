@@ -17,9 +17,12 @@ anywhere mentions sharpness, nor that the authors denied the operation.
 
 ## Files
 
-- `corpus/`: exact PDFs, README snapshots from the audited commits, and
-  deterministic `pdftotext -layout` extractions.
-- `SHA256SUMS`: integrity manifest for the frozen corpus.
+- `corpus/`: README snapshots from the audited commits, and `SOURCES.md`,
+  which identifies each publication (authors, venue, DOI). The publications
+  themselves and their `pdftotext -layout` extractions are not redistributed.
+- `SHA256SUMS`: integrity manifest for the frozen corpus, including the hash
+  of each inspected PDF and of its extracted text, so that a copy obtained from
+  the publisher can be checked.
 - `documents.csv`: document identity, version, source and inspected sections.
 - `search_log.csv`: literal/contextual search counts and manual disposition.
 - `decisions.csv`: one decision per system tied to executable evidence.
@@ -44,8 +47,7 @@ manual section reading), but they were not coded by two independent human
 readers. `decisions.csv` records that limitation explicitly. A later human
 replication can add `coder_2` without changing the frozen corpus.
 
-The RTN PDF is the Computer Vision Foundation open-access version. The other
-three PDFs were already retained locally from the official paper/repository
-materials. README files were exported with `git show HEAD:README.md` at the
+The RTN, RRTN and MambaOFR PDFs inspected are the Computer Vision Foundation
+open-access versions; the MgfrOFR PDF is the publisher's version. README files were exported with `git show HEAD:README.md` at the
 commits recorded in `documents.csv`, so uncommitted working-tree changes are
 not part of this corpus.

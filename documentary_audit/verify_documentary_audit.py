@@ -12,6 +12,17 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 
+#: Publications and the text extracted from them are not redistributed (see
+#: corpus/SOURCES.md). Their hashes stay in SHA256SUMS: when a copy is put back
+#: in corpus/, it is checked like every other file; when it is absent, it is
+#: reported as not checked.
+NOT_REDISTRIBUTED = (".pdf", ".txt")
+
+
+def absent(relative: str) -> bool:
+    path = HERE / relative
+    return not path.exists() and path.suffix in NOT_REDISTRIBUTED
+
 
 def sha256(path: Path) -> str:
     digest = hashlib.sha256()
@@ -35,7 +46,10 @@ def count(pattern: str, text: str) -> int:
 
 def main() -> int:
     checks = 0
+    not_checked = sorted(r for r in manifest() if absent(r))
     for relative, expected in manifest().items():
+        if absent(relative):
+            continue
         actual = sha256(HERE / relative)
         assert actual == expected, f"hash mismatch: {relative}"
         checks += 1
@@ -48,6 +62,8 @@ def main() -> int:
         r"|(?:sharpen|unsharp).{0,80}(?:target|ground.?truth|\bgt\b)"
     )
     for row in rows:
+        if absent(row["document"]):
+            continue
         text = (HERE / row["document"]).read_text(encoding="utf-8")
         observed = {
             "sharpen_hits": count(r"\bsharpen(?:ed|ing|s)?\b", text),
@@ -76,6 +92,9 @@ def main() -> int:
         checks += 2
 
     print(f"OK: {checks} documentary-audit checks passed")
+    if not_checked:
+        print(f"not redistributed, so not checked ({len(not_checked)} files; "
+              "see corpus/SOURCES.md): " + ", ".join(not_checked))
     return 0
 
 

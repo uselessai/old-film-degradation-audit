@@ -52,7 +52,7 @@ from typing import Any, Mapping, Sequence
 from PIL import Image, UnidentifiedImageError
 
 
-PROJECT = Path("/home/laura/02ImproveData")
+PROJECT = Path("<PROJECT_ROOT>")
 PAPER = PROJECT / "paper"
 DEFAULT_RESULT = (
     PROJECT / "metricas" / "fair_eval" / "e19_prefix_vs_window_strict_v1"
@@ -62,7 +62,7 @@ FAIR_GT = FAIR_ROOT / "GT"
 FAIR_LQ = FAIR_ROOT / "LQ"
 FAIR_MANIFEST = PAPER / "data" / "e19_fair_testset_v1.json"
 FAIR_EVALUATOR = PROJECT / "herramientas" / "eval_fair_cross_arch.py"
-EVALUATION_PYTHON = Path("/home/laura/miniconda3/envs/rrtn/bin/python")
+EVALUATION_PYTHON = Path("<HOME>/miniconda3/envs/rrtn/bin/python")
 RTN_OUTPUT = PROJECT / "zBringing-Old-Films-Back-to-Life" / "OUTPUT"
 
 SCHEMA_AUTO = "auto"

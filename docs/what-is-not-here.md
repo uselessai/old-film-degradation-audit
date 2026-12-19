@@ -43,7 +43,6 @@ the point of releasing the protocol separately: it does not need our data.
 - The deposited per-clip metric tables as data. Comparisons outside E18/E19 do
   not all have a public, automated manuscript-regeneration check.
 
-Run `./verify_public_release.sh` for exactly this public scope. The
-`scripts/preflight_repro_release.sh --static/--final` and
-`scripts/e19_validate_strict.py` paths are local checks that additionally need
-the manuscript, source/test trees, checkpoints, logs or full strict output.
+Run `./verify_public_release.sh` for exactly this public scope.
+`scripts/e19_validate_strict.py` is a local check that additionally needs
+source/test trees, checkpoints, logs or the full strict output.
